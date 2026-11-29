@@ -3,7 +3,16 @@
  * @description 展示可组合筛选、分页和主要诊断入口，同时保留项目下钻状态。
  */
 import React from 'react';
-import { AlertTriangle, CircleAlert, X } from 'lucide-react';
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Folder,
+  Info,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   SessionDiagnosisCause,
@@ -11,12 +20,12 @@ import type {
   SessionDiagnosisSummary,
 } from '../../shared/costOptimizationTypes';
 import { getProjectName, UNKNOWN_PROJECT_KEY } from '../../shared/usageMath';
-import type { UsageSession } from '../../shared/usageTypes';
+import type { UsageDateRange, UsageSession } from '../../shared/usageTypes';
 import { ICON_SIZE_SMALL } from '../constants/ui';
 import { useResultEntrance } from '../hooks/useResultEntrance';
 import { useUsageTableFocus } from '../hooks/useUsageTableFocus';
 import { resolveRendererLocale } from '../i18n';
-import { formatNumber, formatShortDateTime } from '../utils/formatters';
+import { createCalendarDateRangeFormatter, formatNumber } from '../utils/formatters';
 import {
   filterSessionList,
   getSessionProjectOptions,
@@ -30,13 +39,12 @@ import {
   SESSION_PAGE_SIZE_OPTIONS,
   type SessionPageSize,
 } from '../utils/sessionPageSizePreference';
-import PageHeader from './PageHeader';
 import SelectMenu, { type SelectMenuOption } from './SelectMenu';
-import SessionExecutionDetails from './SessionExecutionDetails';
-import UsageRowDetails from './UsageRowDetails';
+import SessionUsageRow from './SessionUsageRow';
 
 interface SessionsViewProps {
   sessions: UsageSession[];
+  dateRange?: UsageDateRange;
   selectedProjectPath: string | null;
   onProjectFilterChange?: (projectPath: string) => void;
   onClearProjectFilter: () => void;
@@ -51,10 +59,6 @@ interface ProjectFilterChipProps {
   onClear: () => void;
 }
 
-const SHORT_ID_MAX_LENGTH = 12;
-const SHORT_ID_PREFIX_LENGTH = 8;
-const SHORT_ID_SUFFIX_LENGTH = 4;
-
 const CAUSES: SessionDiagnosisCause[] = [
   'input-growth',
   'cache-degradation',
@@ -65,6 +69,7 @@ const CAUSES: SessionDiagnosisCause[] = [
 const SEVERITIES: SessionDiagnosisSeverity[] = ['warning', 'critical'];
 const PAGE_SIZE_SELECT_OPTIONS: readonly SelectMenuOption<SessionPageSize>[] =
   SESSION_PAGE_SIZE_OPTIONS.map((value) => ({ value, label: String(value) }));
+const EMPTY_DIAGNOSTICS: SessionDiagnosisSummary[] = [];
 
 const CAUSE_KEYS: Record<
   SessionDiagnosisCause,
@@ -106,19 +111,29 @@ const loadInitialPageSize = (): SessionPageSize =>
 
 const SessionsView: React.FC<SessionsViewProps> = ({
   sessions,
+  dateRange,
   selectedProjectPath,
   onProjectFilterChange = () => undefined,
   onClearProjectFilter,
-  globalDiagnostics = [],
+  globalDiagnostics = EMPTY_DIAGNOSTICS,
   onDiagnosisOpen = () => undefined,
 }) => {
   const { t, i18n } = useTranslation('analytics');
   const { t: tCommon } = useTranslation('common');
   const { t: tCostOptimization } = useTranslation('costOptimization');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const formatDateRange = React.useMemo(
+    () => createCalendarDateRangeFormatter(locale, 'compact'),
+    [locale]
+  );
   const [query, setQuery] = React.useState('');
   const [cause, setCause] = React.useState<SessionDiagnosisCauseFilter>('all');
   const [severity, setSeverity] = React.useState<SessionDiagnosisSeverity | 'all'>('all');
+  const [diagnosisFiltersOpen, setDiagnosisFiltersOpen] = React.useState(false);
+  const filterButtonRef = React.useRef<HTMLButtonElement>(null);
+  const id = React.useId();
+  const filtersId = `${id}-filters`;
+  const scaleId = `${id}-scale`;
   const [pageSize, setPageSize] = React.useState<SessionPageSize>(loadInitialPageSize);
   const [currentPage, setCurrentPage] = React.useState(1);
   const [resultGroup, advanceResultGroup] = React.useReducer((group: number) => group + 1, 0);
@@ -186,13 +201,23 @@ const SessionsView: React.FC<SessionsViewProps> = ({
     [currentPage, filteredSessions, pageSize]
   );
   const { searchRef, onRowFocus, onRowBlur } = useUsageTableFocus(pagination.items);
+  const maxPageTokens = Math.max(0, ...pagination.items.map(({ totalTokens }) => totalTokens));
   const hasProjectFilter = selectedProjectPath !== null;
-  const hasDiagnosisFilter = cause !== 'all' || severity !== 'all';
+  const diagnosisFilterCount = Number(cause !== 'all') + Number(severity !== 'all');
+  const hasDiagnosisFilter = diagnosisFilterCount > 0;
   const hasLocalFilters = query.trim() !== '' || hasDiagnosisFilter;
   const hasAnyFilter = hasProjectFilter || hasLocalFilters;
   const projectName = hasProjectFilter ? getProjectName(selectedProjectPath) : '';
   const showFilteredEmpty = filteredSessions.length === 0;
   const showProjectEmpty = hasProjectFilter && !hasLocalFilters;
+  const showToolbarClear = hasAnyFilter && !showFilteredEmpty;
+  const totalCount = formatNumber(sessions.length, locale);
+  const resultCount = hasAnyFilter
+    ? t('sessions.resultCount', {
+        filtered: formatNumber(filteredSessions.length, locale),
+        total: totalCount,
+      })
+    : t('sessions.count', { count: sessions.length, value: totalCount });
   const resultGroupKey = `${resultGroup}:${selectedProjectPath ?? ''}`;
   const { resultsRef, cancel: cancelEntrance } = useResultEntrance<HTMLDivElement>(
     resultGroupKey,
@@ -260,6 +285,7 @@ const SessionsView: React.FC<SessionsViewProps> = ({
     setSeverity('all');
     setCurrentPage(1);
     onClearProjectFilter();
+    searchRef.current?.focus();
   };
 
   const handlePageChange = (nextPage: number): void => {
@@ -268,39 +294,38 @@ const SessionsView: React.FC<SessionsViewProps> = ({
   };
 
   return (
-    <section className="page-stack">
-      <PageHeader
-        eyebrow={t('sessions.eyebrow')}
-        title={t('sessions.title')}
-        description={t('sessions.description')}
-        actions={
-          <>
-            <span>
-              {t('sessions.resultCount', {
-                filtered: filteredSessions.length,
-                total: sessions.length,
-              })}
-            </span>
-            {hasProjectFilter ? (
-              <ProjectFilterChip
-                projectPath={selectedProjectPath}
-                label={t('sessions.projectFilter', { project: projectName })}
-                clearLabel={t('sessions.clearProjectFilter', { project: projectName })}
-                onClear={() => handleProjectChange('')}
-              />
-            ) : null}
-          </>
-        }
-      />
+    <section className="sessions-page">
+      <header className="sessions-heading">
+        <h1>{t('sessions.title')}</h1>
+        <span className="sessions-count" aria-live="polite">
+          {resultCount}
+        </span>
+        {hasProjectFilter ? (
+          <ProjectFilterChip
+            projectPath={selectedProjectPath}
+            label={t('sessions.projectFilter', { project: projectName })}
+            clearLabel={t('sessions.clearProjectFilter', { project: projectName })}
+            onClear={() => {
+              handleProjectChange('');
+              searchRef.current?.focus();
+            }}
+          />
+        ) : null}
+        <span className="sessions-period">
+          <CalendarDays size={ICON_SIZE_SMALL} aria-hidden="true" />
+          {dateRange ? formatDateRange(dateRange) : tCommon('toolbar.total')}
+        </span>
+      </header>
 
-      <div className="panel session-filter-panel">
+      <div className="session-filters">
         <div className="session-filter-controls">
           <label className="session-filter-search">
-            <span>{t('sessions.filters.searchLabel')}</span>
+            <Search size={ICON_SIZE_SMALL} aria-hidden="true" />
             <input
               ref={searchRef}
               type="search"
               value={query}
+              aria-label={t('sessions.filters.searchLabel')}
               placeholder={t('sessions.filters.searchPlaceholder')}
               onChange={(event) => {
                 cancelEntrance();
@@ -309,8 +334,8 @@ const SessionsView: React.FC<SessionsViewProps> = ({
               }}
             />
           </label>
-          <label>
-            <span>{t('sessions.filters.projectLabel')}</span>
+          <div className="session-filter-project">
+            <Folder size={ICON_SIZE_SMALL} aria-hidden="true" />
             <SelectMenu
               value={selectedProjectPath ?? ''}
               options={projectSelectOptions}
@@ -319,90 +344,129 @@ const SessionsView: React.FC<SessionsViewProps> = ({
               emptyLabel={tCommon('state.noOptions')}
               onChange={handleProjectChange}
             />
-          </label>
-          <label>
-            <span>{t('sessions.filters.causeLabel')}</span>
-            <SelectMenu
-              value={cause}
-              options={causeSelectOptions}
-              ariaLabel={t('sessions.filters.causeLabel')}
-              loadingLabel={tCommon('state.loadingOptions')}
-              emptyLabel={tCommon('state.noOptions')}
-              onChange={handleCauseChange}
-            />
-          </label>
-          <label>
-            <span>{t('sessions.filters.severityLabel')}</span>
-            <SelectMenu
-              value={severity}
-              options={severitySelectOptions}
-              ariaLabel={t('sessions.filters.severityLabel')}
-              loadingLabel={tCommon('state.loadingOptions')}
-              emptyLabel={tCommon('state.noOptions')}
-              onChange={handleSeverityChange}
-            />
-          </label>
-        </div>
-        {hasAnyFilter ? (
-          <button type="button" className="session-filter-clear" onClick={handleClearFilters}>
-            {t('sessions.filters.clear')}
+          </div>
+          <button
+            ref={filterButtonRef}
+            type="button"
+            className="session-filter-toggle"
+            aria-expanded={diagnosisFiltersOpen}
+            aria-controls={filtersId}
+            data-active={hasDiagnosisFilter}
+            onClick={() => setDiagnosisFiltersOpen((open) => !open)}
+          >
+            <SlidersHorizontal size={ICON_SIZE_SMALL} aria-hidden="true" />
+            {hasDiagnosisFilter
+              ? t('sessions.filters.active', { count: diagnosisFilterCount })
+              : t('sessions.filters.toggle')}
           </button>
-        ) : null}
+          {showToolbarClear ? (
+            <button type="button" className="session-filter-clear" onClick={handleClearFilters}>
+              {t('sessions.filters.clear')}
+            </button>
+          ) : null}
+        </div>
+
+        <div id={filtersId} hidden={!diagnosisFiltersOpen}>
+          {diagnosisFiltersOpen ? (
+            <div
+              className="session-filter-options"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setDiagnosisFiltersOpen(false);
+                  filterButtonRef.current?.focus();
+                }
+              }}
+            >
+              <label>
+                <span>{t('sessions.filters.causeLabel')}</span>
+                <SelectMenu
+                  value={cause}
+                  options={causeSelectOptions}
+                  ariaLabel={t('sessions.filters.causeLabel')}
+                  loadingLabel={tCommon('state.loadingOptions')}
+                  emptyLabel={tCommon('state.noOptions')}
+                  onChange={handleCauseChange}
+                />
+              </label>
+              <label>
+                <span>{t('sessions.filters.severityLabel')}</span>
+                <SelectMenu
+                  value={severity}
+                  options={severitySelectOptions}
+                  ariaLabel={t('sessions.filters.severityLabel')}
+                  loadingLabel={tCommon('state.loadingOptions')}
+                  emptyLabel={tCommon('state.noOptions')}
+                  onChange={handleSeverityChange}
+                />
+              </label>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <div className="panel table-panel session-list-panel">
+      <div className="session-list-panel">
         {showFilteredEmpty ? (
           <div className="session-filter-empty">
-            <h4>
+            <h2>
               {showProjectEmpty
                 ? t('sessions.filteredEmptyTitle')
                 : t('sessions.filters.emptyTitle')}
-            </h4>
+            </h2>
             <p>
               {showProjectEmpty
                 ? t('sessions.filteredEmptyDescription')
                 : t('sessions.filters.emptyDescription')}
             </p>
-            <button type="button" onClick={handleClearFilters}>
+            <button type="button" className="session-filter-clear" onClick={handleClearFilters}>
               {showProjectEmpty ? t('sessions.showAll') : t('sessions.filters.clear')}
             </button>
           </div>
         ) : (
           <div
-            className="data-table session-table usage-table-container"
+            className="session-table"
             role="table"
             aria-label={t('sessions.title')}
+            aria-colcount={5}
           >
-            <div className="table-row table-head" role="row">
-              <span role="columnheader">{t('sessions.session')}</span>
-              <span role="columnheader" className="usage-table-secondary-column">
+            <div className="session-list-row session-list-head" role="row">
+              <span role="columnheader" aria-colindex={1}>
+                {t('sessions.session')}
+              </span>
+              <span role="columnheader" aria-colindex={2} className="session-secondary-column">
                 {t('sessions.project')}
               </span>
-              <span role="columnheader" className="usage-table-secondary-column">
+              <span role="columnheader" aria-colindex={3} className="session-secondary-column">
                 {t('sessions.date')}
               </span>
-              <span
+              <div
                 role="columnheader"
-                className="table-cell--numeric usage-table-secondary-column"
+                aria-colindex={4}
+                aria-label={t('sessions.total')}
+                className="session-total-heading"
               >
-                {t('sessions.input')}
-              </span>
-              <span
-                role="columnheader"
-                className="table-cell--numeric usage-table-secondary-column"
-              >
-                {t('sessions.cached')}
-              </span>
-              <span
-                role="columnheader"
-                className="table-cell--numeric usage-table-secondary-column"
-              >
-                {t('sessions.output')}
-              </span>
-              <span role="columnheader" className="table-cell--numeric usage-table-total">
+                <details
+                  className="session-scale"
+                  onBlur={(event) => {
+                    event.currentTarget.removeAttribute('open');
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      event.currentTarget.removeAttribute('open');
+                    }
+                  }}
+                >
+                  <summary aria-label={t('sessions.scaleHelp')} aria-describedby={scaleId}>
+                    <Info size={ICON_SIZE_SMALL} aria-hidden="true" />
+                  </summary>
+                  <span id={scaleId}>{t('sessions.scaleDescription')}</span>
+                </details>
                 {t('sessions.total')}
+              </div>
+              <span role="columnheader" aria-colindex={5}>
+                {t('sessions.status')}
               </span>
-              <span role="columnheader">{t('sessions.status')}</span>
             </div>
             <div
               key={resultGroupKey}
@@ -412,143 +476,25 @@ const SessionsView: React.FC<SessionsViewProps> = ({
               onBlur={onRowBlur}
             >
               {pagination.items.map((session) => {
-                const name = session.threadName || shortId(session.sessionId);
-                const models = new Set<string>();
-                for (const { modelId } of session.usageSlices) {
-                  models.add(modelId?.trim() || tCommon('value.unknownModel'));
-                }
-                for (const { modelId } of session.reasoningEfforts ?? []) {
-                  if (modelId !== null) models.add(modelId);
-                }
-                const modelList = Array.from(models).join(' · ');
-                const secondaryColumns = [
-                  {
-                    label: t('sessions.project'),
-                    value: session.projectName,
-                    title: session.projectPath,
-                    fullWidth: true,
-                  },
-                  {
-                    label: t('sessions.date'),
-                    value: formatShortDateTime(
-                      session.startedAt,
-                      locale,
-                      tCommon('value.unknownDate')
-                    ),
-                  },
-                  {
-                    label: t('sessions.input'),
-                    value: formatNumber(session.inputTokens, locale),
-                    numeric: true,
-                  },
-                  {
-                    label: t('sessions.cached'),
-                    value: formatNumber(session.cachedInputTokens, locale),
-                    numeric: true,
-                  },
-                  {
-                    label: t('sessions.output'),
-                    value: formatNumber(session.outputTokens, locale),
-                    numeric: true,
-                  },
-                ];
-                const [projectDetails, dateDetails, ...tokenDetails] = secondaryColumns;
-                const details = [
-                  {
-                    label: t('sessions.execution.models'),
-                    value: modelList || t('sessions.execution.notRecorded'),
-                    fullWidth: true,
-                  },
-                  ...tokenDetails,
-                  dateDetails,
-                  projectDetails,
-                ];
-                const detailFields = session.projectPath
-                  ? [
-                      ...details,
-                      {
-                        label: t('projects.path'),
-                        value: session.projectPath,
-                        fullWidth: true,
-                      },
-                    ]
-                  : details;
                 const diagnosis = diagnosisBySource.get(session.sourceFile);
                 const finding = diagnosis?.primaryFinding;
                 const diagnosisAction =
                   diagnosis && finding
                     ? {
-                        diagnosis,
-                        finding,
                         cause: tCostOptimization(CAUSE_KEYS[finding.cause]),
-                        Icon: finding.severity === 'critical' ? CircleAlert : AlertTriangle,
+                        severity: finding.severity,
+                        onOpen: () => onDiagnosisOpen(diagnosis),
                       }
                     : undefined;
 
                 return (
-                  <div className="table-row" key={session.sourceFile} role="row">
-                    <div
-                      className="session-row-header"
-                      role="rowheader"
-                      aria-label={name}
-                      title={session.sessionId}
-                    >
-                      <div className="primary-cell session-primary-cell">
-                        <span title={session.threadName}>{name}</span>
-                        {modelList ? (
-                          <span className="session-models" title={modelList}>
-                            {modelList}
-                          </span>
-                        ) : null}
-                        {diagnosisAction ? (
-                          <button
-                            type="button"
-                            className={`session-diagnosis-badge ${diagnosisAction.finding.severity}`}
-                            aria-label={tCostOptimization('diagnostics.sessions.open', {
-                              cause: diagnosisAction.cause,
-                            })}
-                            onClick={() => onDiagnosisOpen(diagnosisAction.diagnosis)}
-                          >
-                            <diagnosisAction.Icon size={ICON_SIZE_SMALL} aria-hidden="true" />
-                            <span>{diagnosisAction.cause}</span>
-                          </button>
-                        ) : null}
-                      </div>
-                      <UsageRowDetails name={name} fields={detailFields}>
-                        <SessionExecutionDetails
-                          reasoningEfforts={session.reasoningEfforts}
-                          speedHistory={session.speedHistory}
-                          speedUsage={session.speedUsage}
-                          totalTokens={session.totalTokens}
-                          locale={locale}
-                        />
-                      </UsageRowDetails>
-                    </div>
-                    {secondaryColumns.map(({ label, value, numeric, title }) => (
-                      <span
-                        key={label}
-                        role="cell"
-                        className={`usage-table-secondary-column${numeric ? ' table-cell--numeric' : ''}`}
-                        title={title}
-                      >
-                        {value}
-                      </span>
-                    ))}
-                    <span role="cell" className="table-cell--numeric usage-table-total">
-                      {formatNumber(session.totalTokens, locale)}
-                    </span>
-                    <span
-                      role="cell"
-                      className={session.warnings.length ? 'warning-cell' : 'ok-cell'}
-                    >
-                      {session.warnings.length ? (
-                        <AlertTriangle size={ICON_SIZE_SMALL} aria-hidden="true" />
-                      ) : null}
-                      {session.warnings.length
-                        ? tCommon('item.warnings', { count: session.warnings.length })
-                        : tCommon('value.ok')}
-                    </span>
-                  </div>
+                  <SessionUsageRow
+                    key={session.sourceFile}
+                    session={session}
+                    locale={locale}
+                    maxPageTokens={maxPageTokens}
+                    diagnosis={diagnosisAction}
+                  />
                 );
               })}
             </div>
@@ -556,7 +502,7 @@ const SessionsView: React.FC<SessionsViewProps> = ({
         )}
 
         <footer className="session-pagination">
-          <label>
+          <div className="session-pagination-size">
             <span>{t('sessions.pagination.pageSize')}</span>
             <SelectMenu
               value={pageSize}
@@ -566,12 +512,12 @@ const SessionsView: React.FC<SessionsViewProps> = ({
               emptyLabel={tCommon('state.noOptions')}
               onChange={handlePageSizeChange}
             />
-          </label>
+          </div>
           <span>
             {t('sessions.pagination.range', {
-              start: pagination.rangeStart,
-              end: pagination.rangeEnd,
-              total: pagination.totalItems,
+              start: formatNumber(pagination.rangeStart, locale),
+              end: formatNumber(pagination.rangeEnd, locale),
+              total: formatNumber(pagination.totalItems, locale),
             })}
           </span>
           <div className="session-pagination-navigation">
@@ -581,12 +527,12 @@ const SessionsView: React.FC<SessionsViewProps> = ({
               disabled={pagination.currentPage === 1}
               onClick={() => handlePageChange(pagination.currentPage - 1)}
             >
-              {t('sessions.pagination.previous')}
+              <ChevronLeft size={ICON_SIZE_SMALL} aria-hidden="true" />
             </button>
             <span role="status">
               {t('sessions.pagination.page', {
-                current: pagination.currentPage,
-                total: pagination.totalPages,
+                current: formatNumber(pagination.currentPage, locale),
+                total: formatNumber(pagination.totalPages, locale),
               })}
             </span>
             <button
@@ -595,7 +541,7 @@ const SessionsView: React.FC<SessionsViewProps> = ({
               disabled={pagination.currentPage === pagination.totalPages}
               onClick={() => handlePageChange(pagination.currentPage + 1)}
             >
-              {t('sessions.pagination.next')}
+              <ChevronRight size={ICON_SIZE_SMALL} aria-hidden="true" />
             </button>
           </div>
         </footer>
@@ -603,10 +549,5 @@ const SessionsView: React.FC<SessionsViewProps> = ({
     </section>
   );
 };
-
-const shortId = (id: string): string =>
-  id.length > SHORT_ID_MAX_LENGTH
-    ? `${id.slice(0, SHORT_ID_PREFIX_LENGTH)}...${id.slice(-SHORT_ID_SUFFIX_LENGTH)}`
-    : id;
 
 export default SessionsView;

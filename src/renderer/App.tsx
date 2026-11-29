@@ -158,6 +158,8 @@ const App: React.FC = () => {
   const compressedData = useCompressedData();
   const themeState = useTheme();
   const isOverview = activeView === 'overview';
+  const isSessions = activeView === 'sessions';
+  const mainPanelVariant = isOverview || isSessions ? ` main-panel--${activeView}` : '';
   const activeOverviewRange = isOverview ? overviewDateRange : undefined;
   const costOptimizationEnabled = needsCostOptimization(activeView);
   const costOptimizationState = useCostOptimizationSnapshot(period, costOptimizationEnabled);
@@ -291,20 +293,23 @@ const App: React.FC = () => {
     []
   );
 
-  const { filteredSummary, overviewDateFilter } = useMemo(() => {
+  const { filteredSummary, overviewDateFilter, sessionDateRange } = useMemo(() => {
+    const now = new Date();
     if (!activeOverviewRange) {
       return {
-        filteredSummary: result ? filterUsageSummary(result.summary, period) : null,
+        filteredSummary: result ? filterUsageSummary(result.summary, period, now) : null,
         overviewDateFilter: undefined,
+        sessionDateRange:
+          period === 'total' ? undefined : getInitialUsageDateRange(period, [], now),
       };
     }
 
-    const now = new Date();
     return {
       filteredSummary: result
         ? filterUsageSummaryByDateRange(result.summary, activeOverviewRange, now)
         : null,
       overviewDateFilter: { range: activeOverviewRange, today: formatLocalDateKey(now) },
+      sessionDateRange: undefined,
     };
   }, [period, result, activeOverviewRange]);
   const costProjectOptions = useMemo(
@@ -365,7 +370,7 @@ const App: React.FC = () => {
           onApply: setOverviewDateRange,
         }}
       />
-      <main className={isOverview ? 'main-panel main-panel--overview' : 'main-panel'}>
+      <main className={`main-panel${mainPanelVariant}`}>
         <CompressedDataPanel
           status={compressedData.status}
           pending={compressedData.pending}
@@ -387,6 +392,7 @@ const App: React.FC = () => {
             onFocusedPolicyConsumed={clearFocusedPolicy}
             onProjectSelect={handleProjectSelect}
             selectedProjectPath={selectedProjectPath}
+            sessionDateRange={sessionDateRange}
             onClearProjectFilter={clearProjectFilter}
             costOptimizationModel={costOptimizationModel}
             costProjectOptions={costProjectOptions}

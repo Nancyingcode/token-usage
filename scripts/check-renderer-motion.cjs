@@ -9,6 +9,7 @@ const { join } = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 
 const WIDE_WINDOW = [1440, 900];
+const DEFAULT_SESSION_WINDOW = [1280, 820];
 const OVERVIEW_WINDOW = [1024, 680];
 const COMPACT_WINDOW = [900, 680];
 const RENDER_ATTEMPTS = 50;
@@ -27,11 +28,13 @@ const CUSTOM = '.period-toggle--overview [aria-haspopup="dialog"]';
 const DATE_MENU = '.overview-period-menu .select-menu-trigger';
 const DATE_DIALOG = '.date-range-dialog[open]';
 const ROW_DETAILS = '.usage-row-details > summary';
+const SESSION_DETAILS = '.session-row-toggle';
 const SESSION_RESULTS = '.session-table [role="rowgroup"]';
 const SESSION_SEARCH = '.session-filter-search input';
 const SESSION_NEXT = '.session-pagination-navigation button:last-child';
 const SESSION_PREVIOUS = '.session-pagination-navigation button:first-child';
-const SESSION_CAUSE = '.session-filter-controls label:nth-child(3) .select-menu-trigger';
+const SESSION_FILTERS = '.session-filter-toggle';
+const SESSION_CAUSE = '.session-filter-options label:first-child .select-menu-trigger';
 const PROJECT_RESULTS = '.project-table tbody';
 const PROJECT_SEARCH = '.project-list-controls input';
 const PROJECT_SORT = '.project-list-controls .select-menu-trigger';
@@ -315,27 +318,72 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
     'en / mint-light / 900 and 1024: native date dialog, validation and focus passed\n'
   );
 
-  const verifySessionSettings = async () => {
-    const historyToggle = '.session-speed-history > summary';
-    const settingsVisible = () =>
-      evaluate(() => {
-        const details = document.querySelector('.session-execution-details');
-        if (!details?.checkVisibility()) return false;
-        const bounds = details.getBoundingClientRect();
-        const row = details.closest('[role="row"]').getBoundingClientRect();
-        const shares = [...details.querySelectorAll('.session-fast-shares dd')];
-        return (
-          bounds.left >= row.left - 1 &&
-          bounds.right <= row.right + 1 &&
-          details.scrollWidth <= details.clientWidth + 1 &&
-          details.querySelector('.session-effort-table tbody th')?.innerText === 'motion-test' &&
-          details.querySelector('.session-effort-table tbody td')?.innerText === 'ultra' &&
-          shares.length === 2 &&
-          shares.every((share) => share.checkVisibility() && share.innerText.includes('100.00%'))
-        );
-      });
-    assert.ok(await settingsVisible(), 'Session execution details should fit the row');
-    await focus(historyToggle);
+  const verifySessionRow = async (reduced) => {
+    const history = '.session-speed-history > summary';
+    const basicInfo = '.session-basic-info > summary';
+    const readSessionDetails = () =>
+      evaluate((selector) => {
+        const toggle = document.querySelector(selector);
+        const summary = toggle.closest('[role="row"]');
+        const row = document.getElementById(toggle.getAttribute('aria-controls'));
+        const details = row?.querySelector('.session-execution-details');
+        const effort = details?.querySelector('.session-effort-panel').getBoundingClientRect();
+        const fast = details?.querySelector('.session-fast-shares').getBoundingClientRect();
+        const bounds = row?.getBoundingClientRect();
+        const summaryBounds = summary.getBoundingClientRect();
+        const arrow = getComputedStyle(toggle.querySelector('svg'));
+        const shares = [...(details?.querySelectorAll('.session-fast-shares dd') ?? [])];
+        return {
+          open: toggle.getAttribute('aria-expanded') === 'true',
+          focused: document.activeElement === toggle,
+          wideColumns: summary.querySelector('.session-secondary-column').checkVisibility(),
+          fitsRow:
+            Boolean(details) &&
+            Math.abs(bounds.left - summaryBounds.left) <= 1 &&
+            Math.abs(bounds.right - summaryBounds.right) <= 1 &&
+            details.scrollWidth <= details.clientWidth + 1,
+          sideBySide: Boolean(
+            effort && fast && fast.left >= effort.right && fast.top === effort.top
+          ),
+          stacked: Boolean(effort && fast && fast.top >= effort.bottom),
+          model: details?.querySelector('.session-effort-table tbody th')?.innerText,
+          effort: details?.querySelector('.session-effort-table tbody td')?.innerText,
+          shares: shares.map((share) => share.querySelector('strong').innerText),
+          fieldVisibility: Boolean(
+            details?.querySelector('.usage-row-details-fields')?.checkVisibility()
+          ),
+          property: arrow.transitionProperty,
+          duration: arrow.transitionDuration,
+          direction: arrow.transform,
+        };
+      }, SESSION_DETAILS);
+
+    const assertLayout = async (compact) => {
+      const state = await readSessionDetails();
+      assert.ok(state.open && state.focused && state.fitsRow);
+      assert.equal(state.wideColumns, !compact);
+      assert.equal(state.sideBySide, !compact);
+      assert.equal(state.stacked, compact);
+      assert.equal(state.model, 'motion-test');
+      assert.equal(state.effort, 'ultra');
+      assert.deepEqual(state.shares, ['100.00%', '100.00%']);
+      assert.equal(state.fieldVisibility, false);
+      assert.equal(state.property, reduced ? 'none' : 'transform');
+      assert.equal(state.duration, reduced ? '0s' : '0.14s');
+      if (reduced) {
+        assert.equal(state.direction, 'matrix(0, 1, -1, 0, 0, 0)');
+      }
+    };
+
+    resize(OVERVIEW_WINDOW);
+    await navigate('sessions');
+    await waitFor(SESSION_DETAILS);
+    await paint();
+    await focus(SESSION_DETAILS);
+    await key(ENTER);
+    await paint();
+    await assertLayout(true);
+    await focus(history);
     await key(ENTER);
     await paint();
     assert.deepEqual(
@@ -347,13 +395,28 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
       [true, true]
     );
     await key(SPACE);
-    await assertFocused(historyToggle);
-    await focus(ROW_DETAILS);
+    await assertFocused(history);
+
+    await focus(SESSION_DETAILS);
+    resize(DEFAULT_SESSION_WINDOW);
+    await paint();
+    await assertLayout(false);
+    await key(SPACE);
+    assert.equal((await readSessionDetails()).open, false);
+    await assertFocused(SESSION_DETAILS);
+
+    await key(ENTER);
+    await focus(basicInfo);
+    await key(ENTER);
+    assert.equal((await readSessionDetails()).fieldVisibility, true);
+    await key(ESCAPE);
+    assert.equal((await readSessionDetails()).open, false);
+    await assertFocused(SESSION_DETAILS);
   };
 
-  const verifyRow = async (view, reduced) => {
+  const verifyProjectRow = async (reduced) => {
     resize(OVERVIEW_WINDOW);
-    await navigate(view);
+    await navigate('projects');
     await waitFor(ROW_DETAILS);
     await paint();
     await focus(ROW_DETAILS);
@@ -383,26 +446,10 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
     if (reduced) {
       assert.equal(opened.direction, 'matrix(-1, 0, 0, -1, 0, 0)');
     }
-    if (view === 'sessions') await verifySessionSettings();
     resize(WIDE_WINDOW);
     await paint();
     await assertFocused(ROW_DETAILS);
     assert.equal((await readDetails()).open, true);
-    if (view === 'sessions') {
-      await key(SPACE);
-      await evaluate((selector) => document.querySelector(selector).blur(), ROW_DETAILS);
-      assert.ok(
-        await evaluate(
-          (selector) => document.querySelector(selector).checkVisibility(),
-          ROW_DETAILS
-        ),
-        'Wide session rows must offer details before receiving focus'
-      );
-      await focus(ROW_DETAILS);
-      await key(ENTER);
-      await paint();
-      await verifySessionSettings();
-    }
     resize(OVERVIEW_WINDOW);
     await paint();
     await key(SPACE);
@@ -412,8 +459,8 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
     assert.equal(closed.visible, false);
     assert.equal(closed.focused, true);
   };
-  await verifyRow('sessions', false);
-  await verifyRow('projects', false);
+  await verifySessionRow(false);
+  await verifyProjectRow(false);
   await navigate('overview');
   await waitFor('.page-stack--overview');
   await paint();
@@ -423,7 +470,7 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
     2
   );
   process.stdout.write(
-    'en / mint-light / 1024 and 1440: both row details and returning to overview passed\n'
+    'en / mint-light: session details at 1024 and 1280, project details and returning to overview passed\n'
   );
 
   await openOverview(WIDE_WINDOW, 'zh-CN', 'ocean-dark', 'reduce');
@@ -455,8 +502,8 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
   await openDateDialog(false);
   assert.deepEqual(await dateStyles(), ['none', 'none']);
   await closeDateDialog('escape', CUSTOM);
-  await verifyRow('sessions', true);
-  await verifyRow('projects', true);
+  await verifySessionRow(true);
+  await verifyProjectRow(true);
   process.stdout.write('zh-CN / ocean-dark / reduced: trend, date dialog and row details passed\n');
 
   await navigate('budgets');
@@ -641,6 +688,8 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
     2,
     'Re-enabling motion must not replay a completed page change'
   );
+  await focus(SESSION_FILTERS);
+  await key(ENTER);
   await selectLastOption(SESSION_CAUSE);
   await holdResultFade(SESSION_RESULTS);
   await paint();
@@ -651,6 +700,15 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
   );
   assert.equal((await resultStarts()).length, 3);
   await assertFocused(SESSION_CAUSE);
+  await key(ESCAPE);
+  await assertFocused(SESSION_FILTERS);
+  assert.equal(
+    await evaluate(
+      (selector) => document.querySelector(selector).getAttribute('aria-expanded'),
+      SESSION_FILTERS
+    ),
+    'false'
+  );
   process.stdout.write(
     'en / mint-light / 1440: continuous search, rapid pagination, filters and mid-fade preference passed\n'
   );

@@ -75,6 +75,15 @@ const chooseSelectOption = (controlName: string, optionName: string): void => {
   fireEvent.click(screen.getByRole('option', { name: optionName }));
 };
 
+const getSessionDetails = (toggle: HTMLElement): HTMLElement => {
+  const id = toggle.getAttribute('aria-controls');
+  const details = id && document.getElementById(id);
+  if (!details) {
+    throw new Error('The session toggle does not control an expanded details row.');
+  }
+  return details;
+};
+
 describe('analytics tables', () => {
   it('renders session labels and warning status in Chinese', () => {
     const markup = renderWithI18n(
@@ -86,11 +95,11 @@ describe('analytics tables', () => {
       'zh-CN'
     );
 
-    expect(markup).toContain('会话详情');
-    expect(markup).toContain('class="page-header"');
-    expect(markup).toContain('class="page-stack"');
-    expect(markup).toContain('table-cell--numeric');
-    expect(markup).toContain('状态');
+    expect(markup).toContain('<h1>会话</h1>');
+    expect(markup).toContain('1 个会话');
+    expect(markup).toContain('会话 / 模型');
+    expect(markup).toContain('开始时间');
+    expect(markup).toContain('解析状态');
     expect(markup).toContain('1 个警告');
   });
 
@@ -513,6 +522,55 @@ describe('analytics tables', () => {
     expect(markup).toContain(UNKNOWN_PROJECT_KEY);
   });
 
+  it('aligns the session comparison to the current page and exposes its usage scale', () => {
+    window.localStorage.clear();
+    const items = [
+      HIGH_TOKEN_SESSION,
+      LOWER_TOKEN_SESSION,
+      ...Array.from({ length: 9 }, (_, index) => ({
+        ...LOWER_TOKEN_SESSION,
+        threadName: `Usage example ${index + 1}`,
+        sourceFile: `usage-example-${index + 1}.jsonl`,
+        totalTokens: index + 10,
+      })),
+    ];
+    render(
+      <I18nextProvider i18n={createTestI18n('zh-CN')}>
+        <SessionsView
+          sessions={items}
+          dateRange={{ startDate: '2026-11-22', endDate: '2026-11-28' }}
+          selectedProjectPath={null}
+          onClearProjectFilter={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+    const table = screen.getByRole('table', { name: '会话' });
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+    for (const name of ['会话 / 模型', '项目', '开始时间', '总 Token', '解析状态']) {
+      expect(within(table).getByRole('columnheader', { name })).toBeTruthy();
+    }
+    expect(screen.getByText('11月22日 – 11月28日')).toBeTruthy();
+
+    const barWidth = (name: string): number => {
+      const row = within(table).getByRole('rowheader', { name }).closest('[role="row"]')!;
+      return Number.parseFloat(
+        row.querySelector<HTMLElement>('.session-usage-bar > span')?.style.inlineSize ?? ''
+      );
+    };
+    expect(barWidth('High token session')).toBe(100);
+    expect(barWidth('Low token session')).toBeCloseTo((500 / 1_300) * 100);
+    const scaleToggle = screen.getByLabelText('用量条尺度');
+    scaleToggle.focus();
+    fireEvent.click(scaleToggle);
+    expect(scaleToggle.closest('details')?.open).toBe(true);
+    fireEvent.keyDown(scaleToggle, { key: 'Escape' });
+    expect(scaleToggle.closest('details')?.open).toBe(false);
+    expect(document.activeElement).toBe(scaleToggle);
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    expect(barWidth('Usage example 9')).toBe(100);
+  });
+
   it('combines project, diagnosis cause, and severity filters', () => {
     const onProjectFilterChange = vi.fn();
     const cacheSession: UsageSession = {
@@ -548,11 +606,24 @@ describe('analytics tables', () => {
     chooseSelectOption('Filter by project', 'other');
     expect(onProjectFilterChange).toHaveBeenCalledWith('C:\\other');
 
+    const filters = screen.getByRole('button', { name: 'Filters' });
+    expect(filters.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('combobox', { name: 'Filter by diagnosis cause' })).toBeNull();
+    fireEvent.click(filters);
     chooseSelectOption('Filter by diagnosis cause', 'Cache reuse signal declined');
     chooseSelectOption('Filter by diagnosis severity', 'Warning');
 
     expect(screen.getByText('Cache session')).toBeTruthy();
     expect(screen.queryByTitle('session-123456789')).toBeNull();
+    const severity = screen.getByRole('combobox', { name: 'Filter by diagnosis severity' });
+    severity.focus();
+    fireEvent.keyDown(severity, { key: 'Escape' });
+    expect(document.activeElement).toBe(filters);
+    expect(screen.getByRole('button', { name: 'Filters (2)' })).toBe(filters);
+    expect(filters.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByTitle('session-123456789')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filters' })).toBe(filters);
   });
 
   it('searches sessions and clears all local filters', () => {
@@ -608,18 +679,19 @@ describe('analytics tables', () => {
       ['', 8],
     ] as const) {
       fireEvent.change(search, { target: { value: query } });
-      expect(screen.getByText(`${count} of 8 sessions`)).toBeTruthy();
+      const countLabel = query.trim() ? `${count} of 8 sessions` : '8 sessions';
+      expect(screen.getByText(countLabel)).toBeTruthy();
       expect(document.activeElement).toBe(search);
       expect(detail()).toBe(toggle);
       expect(detail().closest('[role="row"]')).toBe(row);
-      expect(detail().closest('details')?.open).toBe(true);
+      expect(detail().getAttribute('aria-expanded')).toBe('true');
     }
 
     fireEvent.change(search, { target: { value: 'no such session' } });
     expect(screen.getByText('No matching sessions')).toBeTruthy();
     expect(toggle.isConnected).toBe(false);
     fireEvent.change(search, { target: { value: '' } });
-    expect(detail().closest('details')?.open).toBe(false);
+    expect(detail().getAttribute('aria-expanded')).toBe('false');
   });
 
   it('opens session token and project details independently of diagnosis', () => {
@@ -641,24 +713,36 @@ describe('analytics tables', () => {
     );
 
     const toggle = screen.getByLabelText('Details for High token session');
-    const details = toggle.closest('details') as HTMLDetailsElement;
-    expect(details.open).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(toggle);
-    expect(details.open).toBe(true);
-    expect(details.textContent).toContain('Input1,000');
-    expect(details.textContent).toContain('Cached200');
-    expect(details.textContent).toContain('Output300');
-    expect(details.textContent).toContain('Projectrepo');
-    expect(details.textContent).toContain('PathC:\\repo');
-    expect(details.textContent).toContain('Date');
+    const details = getSessionDetails(toggle);
+    expect(toggle.closest('[role="row"]')?.nextElementSibling).toBe(details);
+    expect(within(details).getByRole('cell').getAttribute('aria-colspan')).toBe('5');
+    const basicInfo = within(details).getByText('Basic information');
+    expect(basicInfo.closest('details')?.open).toBe(false);
+    fireEvent.click(basicInfo);
+    for (const [label, value] of [
+      ['Input', '1,000'],
+      ['Cached', '200'],
+      ['Output', '300'],
+      ['Project', 'repo'],
+      ['Path', 'C:\\repo'],
+    ]) {
+      expect(within(details).getByText(label).nextElementSibling?.textContent).toBe(value);
+    }
+    expect(within(details).getByText('Start time')).toBeTruthy();
     expect(onDiagnosisOpen).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /Open diagnosis/i }));
     expect(onDiagnosisOpen).toHaveBeenCalledExactlyOnceWith(diagnosis);
-    expect(details.open).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
 
-    fireEvent.click(toggle);
-    expect(details.open).toBe(false);
+    const basicToggle = basicInfo.closest('summary')!;
+    basicToggle.focus();
+    fireEvent.keyDown(basicToggle, { key: 'Escape' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(details.isConnected).toBe(false);
+    expect(document.activeElement).toBe(toggle);
   });
 
   it('shows each recorded model once in the session row and its details', () => {
@@ -692,8 +776,13 @@ describe('analytics tables', () => {
     const row = screen.getByRole('rowheader', { name: HIGH_TOKEN_SESSION.threadName });
     const models = 'gpt-model-a · gpt-model-b · Unknown model · gpt-model-c';
     expect(within(row).getByText(models, { selector: 'span' })).toBeTruthy();
-    fireEvent.click(within(row).getByText('Details'));
-    expect(within(row).getByText('Session models').nextElementSibling?.textContent).toBe(models);
+    const toggle = within(row).getByLabelText('Details for High token session');
+    fireEvent.click(toggle);
+    const details = getSessionDetails(toggle);
+    fireEvent.click(within(details).getByText('Basic information'));
+    expect(within(details).getByText('Session models').nextElementSibling?.textContent).toBe(
+      models
+    );
   });
 
   it('shows model and effort groups, both Fast shares and the thread speed history', async () => {
@@ -774,10 +863,15 @@ describe('analytics tables', () => {
     ]);
     const tokenShare = screen.getByText('Token share while set to Fast').nextElementSibling;
     const turnShare = screen.getByText('Turns that started with Fast enabled').nextElementSibling;
-    expect(tokenShare?.firstElementChild?.textContent).toBe('32.86% (4,000 / 12,173 tokens)');
+    expect(tokenShare?.firstElementChild?.textContent).toBe('32.86%');
+    expect(tokenShare?.textContent).toContain('4,000 / 12,173 tokens');
     expect(tokenShare?.textContent).toContain('Unknown speed for 50 tokens');
-    expect(turnShare?.firstElementChild?.textContent).toBe('20.00% (1 / 5 turns)');
+    expect(turnShare?.firstElementChild?.textContent).toBe('20.00%');
+    expect(turnShare?.textContent).toContain('1 / 5 turns');
     expect(turnShare?.textContent).toContain('Unknown start setting for 1 turn');
+    expect(tokenShare?.querySelector('.session-fast-ring')?.getAttribute('aria-hidden')).toBe(
+      'true'
+    );
     expect(screen.getByText('Latest thread speed').nextElementSibling?.textContent).toBe('Fast');
     expect(screen.getByText('Actual service tier').nextElementSibling?.textContent).toBe(
       'Not recorded'
@@ -826,8 +920,8 @@ describe('analytics tables', () => {
         tokens: { standard: 1_000, fast: 0, ultrafast: 200, unknown: 100 },
         turns: { standard: 0, fast: 0, ultrafast: 1, unknown: 1 },
       },
-      tokenShare: '0.00%（0 / 1,300 Token）',
-      turnShare: '0.00%（0 / 2 轮）',
+      tokenShare: '0.00%',
+      turnShare: '0.00%',
     },
   ])('renders the shares for $name', async ({ totalTokens, speedUsage, tokenShare, turnShare }) => {
     const session = { ...HIGH_TOKEN_SESSION, totalTokens, speedUsage };
@@ -840,12 +934,15 @@ describe('analytics tables', () => {
         />
       </I18nextProvider>
     );
-    fireEvent.click(screen.getByLabelText(/High token session/, { selector: 'summary' }));
+    fireEvent.click(
+      screen.getByLabelText('High token session', { exact: false, selector: 'button' })
+    );
     const tokenValue = (await screen.findByText('Fast 设置期间记录的 Token 占比'))
       .nextElementSibling;
     const turnValue = screen.getByText('开始时设置为 Fast 的回合').nextElementSibling;
     expect(tokenValue?.firstElementChild?.textContent).toBe(tokenShare);
     expect(turnValue?.firstElementChild?.textContent).toBe(turnShare);
+    expect(Boolean(tokenValue?.querySelector('.session-fast-ring'))).toBe(tokenShare === '0.00%');
     if (speedUsage.tokens.unknown > 0) {
       expect(tokenValue?.textContent).toContain(
         `速度设置未知 ${speedUsage.tokens.unknown.toLocaleString('zh-CN')} Token`
@@ -889,7 +986,7 @@ describe('analytics tables', () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(details.querySelector('ol')).toBeNull());
     expect(document.activeElement).toBe(toggle);
-    expect(outer.closest('details')?.open).toBe(true);
+    expect(outer.getAttribute('aria-expanded')).toBe('true');
   });
 
   it.each([
@@ -907,9 +1004,14 @@ describe('analytics tables', () => {
         />
       </I18nextProvider>
     );
-    fireEvent.click(screen.getByLabelText(/High token session/, { selector: 'summary' }));
+    const toggle = screen.getByLabelText('High token session', {
+      exact: false,
+      selector: 'button',
+    });
+    fireEvent.click(toggle);
     const effort = await screen.findByText('模型与思考强度');
     expect(effort.parentElement?.textContent).toContain('未记录');
+    fireEvent.click(within(getSessionDetails(toggle)).getByText('基础信息'));
     expect(screen.getByText('会话模型').nextElementSibling?.textContent).toBe('未记录');
     expect(screen.getByText('最近的线程速度设置').nextElementSibling?.textContent).toBe('未记录');
     expect(screen.getByText('实际服务档位').nextElementSibling?.textContent).toBe('未记录');
@@ -976,14 +1078,16 @@ describe('analytics tables', () => {
     expect(screen.queryByText('Session 11')).toBeNull();
     const firstDetailsToggle = screen.getByLabelText('Details for Session 1');
     fireEvent.click(firstDetailsToggle);
-    expect(firstDetailsToggle.closest('details')?.open).toBe(true);
+    expect(firstDetailsToggle.getAttribute('aria-expanded')).toBe('true');
     expect(
       (screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled
     ).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(screen.getByText('Session 11')).toBeTruthy();
-    expect(screen.getByLabelText('Details for Session 11').closest('details')?.open).toBe(false);
+    expect(screen.getByLabelText('Details for Session 11').getAttribute('aria-expanded')).toBe(
+      'false'
+    );
     expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(
       true
     );
@@ -991,7 +1095,9 @@ describe('analytics tables', () => {
     chooseSelectOption('Sessions per page', '20');
     expect(screen.getByText('Session 1')).toBeTruthy();
     expect(screen.getByText('Session 12')).toBeTruthy();
-    expect(screen.getByLabelText('Details for Session 1').closest('details')?.open).toBe(false);
+    expect(screen.getByLabelText('Details for Session 1').getAttribute('aria-expanded')).toBe(
+      'false'
+    );
     expect(window.localStorage.getItem('codex-token-usage.sessions-page-size')).toBe('20');
   });
 
@@ -1063,6 +1169,7 @@ describe('analytics tables', () => {
       </I18nextProvider>
     );
     const { rerender } = render(view([]));
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
     chooseSelectOption('Filter by diagnosis severity', 'Critical');
     expect(screen.getByText('No matching sessions')).toBeTruthy();
     rerender(view([finding]));

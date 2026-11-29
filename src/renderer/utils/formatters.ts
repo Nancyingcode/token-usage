@@ -55,17 +55,23 @@ export const formatPercent = (
   }).format(value / PERCENT_BASE);
 
 export const createCalendarDateRangeFormatter = (
-  locale: SupportedLocale
+  locale: SupportedLocale,
+  style: 'long' | 'compact' = 'long'
 ): ((range: UsageDateRange) => string) => {
   const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
-  const formatDate = (value: string): string => {
-    const date = parseCalendarDate(value);
-    return date ? formatter.format(date) : value;
-  };
+  const compactFormatter =
+    style === 'compact'
+      ? new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      : formatter;
 
   return ({ startDate, endDate }) => {
-    const start = formatDate(startDate);
-    return startDate === endDate ? start : `${start} – ${formatDate(endDate)}`;
+    const start = parseCalendarDate(startDate);
+    const end = startDate === endDate ? start : parseCalendarDate(endDate);
+    const sameYear = start?.getUTCFullYear() === end?.getUTCFullYear();
+    const activeFormatter = sameYear ? compactFormatter : formatter;
+    const startLabel = start ? activeFormatter.format(start) : startDate;
+    const endLabel = end ? activeFormatter.format(end) : endDate;
+    return startDate === endDate ? startLabel : `${startLabel} – ${endLabel}`;
   };
 };
 

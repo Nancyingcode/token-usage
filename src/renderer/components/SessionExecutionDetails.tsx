@@ -2,17 +2,21 @@
  * @file 会话模型、思考强度与线程速度
  * @description 展示按回合归属的用量和线程设置记录，线程设置无法证明某次请求使用的服务档位。
  */
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { ChevronRight, History, Layers2, ListTree, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SupportedLocale } from '../../shared/i18n/locale';
 import type { ThreadSpeedChange, ThreadSpeedCounts, UsageSession } from '../../shared/usageTypes';
+import { ICON_SIZE_MEDIUM, ICON_SIZE_SMALL } from '../constants/ui';
 import { formatNumber, formatPercent, formatShortDateTime } from '../utils/formatters';
+import { UsageRowDetailFields, type UsageRowDetailField } from './UsageRowDetails';
 
 interface SessionExecutionDetailsProps extends Pick<
   UsageSession,
   'reasoningEfforts' | 'speedHistory' | 'speedUsage' | 'totalTokens'
 > {
   locale: SupportedLocale;
+  fields: readonly UsageRowDetailField[];
 }
 
 const PERCENT_SCALE = 100;
@@ -34,7 +38,15 @@ const SpeedHistory = ({ changes, locale, speedLabel }: SpeedHistoryProps) => {
       className="session-speed-history"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>{t('speedHistory')}</summary>
+      <summary>
+        <History size={ICON_SIZE_SMALL} aria-hidden="true" />
+        {t('speedHistory')}
+        <ChevronRight
+          className="session-disclosure-chevron"
+          size={ICON_SIZE_SMALL}
+          aria-hidden="true"
+        />
+      </summary>
       {open ? (
         <ol>
           {changes.map(({ serviceTier, occurredAt }) => {
@@ -71,28 +83,55 @@ const FastShares = ({
   const unknownTokens = tokens?.unknown ?? 0;
   const unknownTurns = turns?.unknown ?? 0;
 
-  const formatShare = (
+  const describeShare = (
     key: 'fastTokenShareValue' | 'fastTurnShareValue',
     counts: ThreadSpeedCounts | undefined,
     total: number
-  ): string => {
-    if (!counts || total <= counts.unknown) return t('shareUnavailable');
-    return t(key, {
-      count: total,
-      percent: formatPercent((counts.fast / total) * PERCENT_SCALE, locale, SHARE_FRACTION_DIGITS),
-      value: formatNumber(counts.fast, locale),
-      total: formatNumber(total, locale),
-    });
+  ) => {
+    if (!counts || total <= counts.unknown) {
+      return null;
+    }
+    const ratio = counts.fast / total;
+    return {
+      ratio,
+      percent: formatPercent(ratio * PERCENT_SCALE, locale, SHARE_FRACTION_DIGITS),
+      fraction: t(key, {
+        count: total,
+        value: formatNumber(counts.fast, locale),
+        total: formatNumber(total, locale),
+      }),
+    };
   };
+  const tokenShare = describeShare('fastTokenShareValue', tokens, totalTokens);
+  const turnShare = describeShare('fastTurnShareValue', turns, totalTurns);
+  const unavailable = t('shareUnavailable');
 
   return (
     <dl className="session-fast-shares">
-      <div>
+      <div className="session-fast-metric session-fast-metric--tokens">
         <dt>{t('fastTokenShare')}</dt>
         <dd>
-          <strong>{formatShare('fastTokenShareValue', tokens, totalTokens)}</strong>
+          <strong className={tokenShare ? 'session-fast-percent' : 'session-fast-unavailable'}>
+            {tokenShare?.percent ?? unavailable}
+          </strong>
+          {tokenShare ? (
+            <>
+              <span className="session-fast-fraction">{tokenShare.fraction}</span>
+              <span
+                className="session-fast-ring"
+                style={{
+                  backgroundImage: `conic-gradient(var(--session-fast-accent) ${Math.min(1, tokenShare.ratio)}turn, var(--session-fast-track) 0)`,
+                }}
+                aria-hidden="true"
+              >
+                <span>
+                  <Zap size={ICON_SIZE_MEDIUM} aria-hidden="true" />
+                </span>
+              </span>
+            </>
+          ) : null}
           {unknownTokens > 0 ? (
-            <small>
+            <small className="session-fast-unknown">
               {t('unknownSpeedTokens', {
                 count: unknownTokens,
                 value: formatNumber(unknownTokens, locale),
@@ -101,12 +140,13 @@ const FastShares = ({
           ) : null}
         </dd>
       </div>
-      <div>
+      <div className="session-fast-metric session-fast-metric--turns">
         <dt>{t('fastTurnShare')}</dt>
         <dd>
-          <span>{formatShare('fastTurnShareValue', turns, totalTurns)}</span>
+          <strong>{turnShare?.percent ?? unavailable}</strong>
+          {turnShare ? <span className="session-fast-fraction">{turnShare.fraction}</span> : null}
           {unknownTurns > 0 ? (
-            <small>
+            <small className="session-fast-unknown">
               {t('unknownSpeedTurns', {
                 count: unknownTurns,
                 value: formatNumber(unknownTurns, locale),
@@ -125,7 +165,10 @@ const SessionExecutionDetails = ({
   speedUsage,
   totalTokens,
   locale,
+  fields,
 }: SessionExecutionDetailsProps) => {
+  const effortHeadingId = useId();
+  const { t: tAnalytics } = useTranslation('analytics');
   const { t } = useTranslation('analytics', { keyPrefix: 'sessions.execution' });
   const { t: tCommon } = useTranslation('common');
   const missing = t('notRecorded');
@@ -138,49 +181,84 @@ const SessionExecutionDetails = ({
     return tier || missing;
   };
   const latestSpeed = speedHistory.at(-1)?.serviceTier;
+  const hasReasoningEfforts = reasoningEfforts.length > 0;
+  const turns = reasoningEfforts.reduce((total, group) => total + group.turnCount, 0);
 
   return (
     <div className="session-execution-details">
-      {reasoningEfforts.length > 0 ? (
-        <table className="session-effort-table">
-          <caption>{t('reasoningEffort')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('model')}</th>
-              <th scope="col">{t('effort')}</th>
-              <th scope="col">{t('turns')}</th>
-              <th scope="col">{t('totalTokens')}</th>
-              <th scope="col">{t('reasoningTokens')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {reasoningEfforts.map(
-              ({ modelId, effort, turnCount, totalTokens: groupTokens, reasoningOutputTokens }) => (
-                <tr key={JSON.stringify([modelId, effort])}>
-                  <th scope="row">{modelId ?? tCommon('value.unknownModel')}</th>
-                  <td>{effort ?? t('unknown')}</td>
-                  <td>{formatNumber(turnCount, locale)}</td>
-                  <td>{tokenCount(groupTokens)}</td>
-                  <td>{tokenCount(reasoningOutputTokens)}</td>
+      <div className="session-execution-grid">
+        <div className="session-effort-panel">
+          <header className="session-effort-heading">
+            <h2 id={effortHeadingId}>
+              <Layers2 size={ICON_SIZE_MEDIUM} aria-hidden="true" />
+              {t('reasoningEffort')}
+            </h2>
+            <span>
+              {hasReasoningEfforts
+                ? t('totalTurns', { count: turns, value: formatNumber(turns, locale) })
+                : missing}
+            </span>
+          </header>
+          {hasReasoningEfforts ? (
+            <table className="session-effort-table" aria-labelledby={effortHeadingId}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('model')}</th>
+                  <th scope="col">{t('effort')}</th>
+                  <th scope="col">{t('turns')}</th>
+                  <th scope="col">{t('totalTokens')}</th>
+                  <th scope="col">{t('reasoningTokens')}</th>
                 </tr>
-              )
-            )}
-          </tbody>
-        </table>
-      ) : (
-        <dl>
-          <dt>{t('reasoningEffort')}</dt>
-          <dd>{missing}</dd>
-        </dl>
-      )}
-      <div>
+              </thead>
+              <tbody>
+                {reasoningEfforts.map(
+                  ({
+                    modelId,
+                    effort,
+                    turnCount,
+                    totalTokens: groupTokens,
+                    reasoningOutputTokens,
+                  }) => (
+                    <tr key={JSON.stringify([modelId, effort])}>
+                      <th scope="row">{modelId ?? tCommon('value.unknownModel')}</th>
+                      <td>
+                        <span className="session-effort-badge">{effort ?? t('unknown')}</span>
+                      </td>
+                      <td>{formatNumber(turnCount, locale)}</td>
+                      <td className="session-effort-total">{tokenCount(groupTokens)}</td>
+                      <td>{tokenCount(reasoningOutputTokens)}</td>
+                    </tr>
+                  )
+                )}
+              </tbody>
+            </table>
+          ) : null}
+          <dl className="session-speed-meta">
+            <div>
+              <dt>{t('latestSpeed')}</dt>
+              <dd>{speedLabel(latestSpeed)}</dd>
+            </div>
+            <div>
+              <dt>{t('actualTier')}</dt>
+              <dd>{missing}</dd>
+            </div>
+          </dl>
+        </div>
         <FastShares speedUsage={speedUsage} totalTokens={totalTokens} locale={locale} />
-        <dl>
-          <dt>{t('latestSpeed')}</dt>
-          <dd>{speedLabel(latestSpeed)}</dd>
-          <dt>{t('actualTier')}</dt>
-          <dd>{missing}</dd>
-        </dl>
+      </div>
+      <div className="session-detail-disclosures">
+        <details className="session-basic-info">
+          <summary>
+            <ListTree size={ICON_SIZE_SMALL} aria-hidden="true" />
+            {tAnalytics('sessions.basicInfo')}
+            <ChevronRight
+              className="session-disclosure-chevron"
+              size={ICON_SIZE_SMALL}
+              aria-hidden="true"
+            />
+          </summary>
+          <UsageRowDetailFields fields={fields} />
+        </details>
         {speedHistory.length > 1 ? (
           <SpeedHistory changes={speedHistory} locale={locale} speedLabel={speedLabel} />
         ) : null}

@@ -7,7 +7,7 @@ import type { TFunction } from 'i18next';
 import { AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SupportedLocale } from '../../shared/i18n/locale';
-import type { UsagePeriod } from '../../shared/usageTypes';
+import type { UsageDateRange, UsagePeriod } from '../../shared/usageTypes';
 import type { UsageDataPathSettings } from '../../shared/usageDataPathTypes';
 import type { ThemePreference, ThemeSnapshot } from '../../shared/theme';
 import type { ThemeFeedback } from '../hooks/useTheme';
@@ -46,6 +46,7 @@ interface AppContentProps {
   onRefresh: () => void;
   onProjectSelect: (projectPath: string) => void;
   selectedProjectPath: string | null;
+  sessionDateRange?: UsageDateRange;
   onClearProjectFilter: () => void;
   budgetModel?: BudgetContentModel;
   budgetActions?: BudgetActions;
@@ -143,6 +144,7 @@ const AppContent: React.FC<AppContentProps> = ({
   onRefresh,
   onProjectSelect,
   selectedProjectPath,
+  sessionDateRange,
   onClearProjectFilter,
   budgetModel,
   budgetActions,
@@ -332,6 +334,7 @@ const AppContent: React.FC<AppContentProps> = ({
             <LazyPageBoundary fallback={pageFallback}>
               <SessionsView
                 sessions={model.summary.sessions}
+                dateRange={sessionDateRange}
                 selectedProjectPath={selectedProjectPath}
                 onProjectFilterChange={onProjectSelect}
                 onClearProjectFilter={onClearProjectFilter}

@@ -63,6 +63,21 @@ describe('renderer formatters', () => {
     ).toBe('2024年2月29日');
   });
 
+  it('omits the year for compact calendar ranges within one year', () => {
+    const week = { startDate: '2026-11-22', endDate: '2026-11-28' };
+    expect(createCalendarDateRangeFormatter('en', 'compact')(week)).toBe('Nov 22 – Nov 28');
+    expect(createCalendarDateRangeFormatter('zh-CN', 'compact')(week)).toBe('11月22日 – 11月28日');
+    expect(
+      createCalendarDateRangeFormatter(
+        'en',
+        'compact'
+      )({
+        startDate: '2025-12-31',
+        endDate: '2026-01-01',
+      })
+    ).toBe('December 31, 2025 – January 1, 2026');
+  });
+
   it('formats budget costs and actual percentages', () => {
     expect(formatUsd(12.3456, 'en')).toBe('$12.3456');
     expect(formatUsd(12.3456, 'zh-CN')).toBe('US$12.3456');
