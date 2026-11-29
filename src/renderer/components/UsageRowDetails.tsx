@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ICON_SIZE_SMALL } from '../constants/ui';
 
@@ -11,6 +11,7 @@ export interface UsageRowDetailField {
 
 interface UsageRowDetailsProps {
   name: string;
+  children: React.ReactNode;
   fields: readonly UsageRowDetailField[];
 }
 
@@ -25,14 +26,14 @@ export const UsageRowDetailFields = ({ fields }: Pick<UsageRowDetailsProps, 'fie
   </dl>
 );
 
-const UsageRowDetails: React.FC<UsageRowDetailsProps> = ({ name, fields }) => {
+const UsageRowDetails: React.FC<UsageRowDetailsProps> = ({ name, children, fields }) => {
   const { t } = useTranslation('analytics');
 
   return (
     <details className="usage-row-details">
       <summary aria-label={t('usageRowDetails.label', { name })}>
-        <ChevronDown size={ICON_SIZE_SMALL} aria-hidden="true" />
-        <span>{t('usageRowDetails.action')}</span>
+        <ChevronRight size={ICON_SIZE_SMALL} aria-hidden="true" />
+        {children}
       </summary>
       <UsageRowDetailFields fields={fields} />
     </details>

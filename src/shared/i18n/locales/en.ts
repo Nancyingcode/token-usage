@@ -366,10 +366,9 @@ export const en = {
       status: 'Parse status',
     },
     projects: {
-      eyebrow: 'Project totals',
       title: 'Projects',
-      description: 'Compare local Codex usage by project.',
-      count: '{{count}} projects',
+      count_one: '{{value}} project',
+      count_other: '{{value}} projects',
       project: 'Project',
       share: 'Share',
       sessions: 'Sessions',
@@ -399,7 +398,6 @@ export const en = {
       viewSessionsFor: 'View sessions for {{project}}',
       summary: {
         label: 'Project overview',
-        projectCount: 'Projects',
         totalTokens: 'Total tokens',
         totalSessions: 'Total sessions',
         topProject: 'Top project',

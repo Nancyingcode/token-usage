@@ -46,7 +46,7 @@ interface AppContentProps {
   onRefresh: () => void;
   onProjectSelect: (projectPath: string) => void;
   selectedProjectPath: string | null;
-  sessionDateRange?: UsageDateRange;
+  periodDateRange?: UsageDateRange;
   onClearProjectFilter: () => void;
   budgetModel?: BudgetContentModel;
   budgetActions?: BudgetActions;
@@ -144,7 +144,7 @@ const AppContent: React.FC<AppContentProps> = ({
   onRefresh,
   onProjectSelect,
   selectedProjectPath,
-  sessionDateRange,
+  periodDateRange,
   onClearProjectFilter,
   budgetModel,
   budgetActions,
@@ -334,7 +334,7 @@ const AppContent: React.FC<AppContentProps> = ({
             <LazyPageBoundary fallback={pageFallback}>
               <SessionsView
                 sessions={model.summary.sessions}
-                dateRange={sessionDateRange}
+                dateRange={periodDateRange}
                 selectedProjectPath={selectedProjectPath}
                 onProjectFilterChange={onProjectSelect}
                 onClearProjectFilter={onClearProjectFilter}
@@ -345,7 +345,11 @@ const AppContent: React.FC<AppContentProps> = ({
           ) : null}
           {showProjects ? (
             <LazyPageBoundary fallback={pageFallback}>
-              <ProjectsView projects={model.summary.byProject} onProjectSelect={onProjectSelect} />
+              <ProjectsView
+                projects={model.summary.byProject}
+                dateRange={periodDateRange}
+                onProjectSelect={onProjectSelect}
+              />
             </LazyPageBoundary>
           ) : null}
           {showPerformance ? (

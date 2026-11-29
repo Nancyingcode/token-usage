@@ -360,10 +360,9 @@ export const zhCN = {
       status: '解析状态',
     },
     projects: {
-      eyebrow: '项目汇总',
       title: '项目',
-      description: '按项目比较本地 Codex 用量。',
-      count: '{{count}} 个项目',
+      count_one: '{{value}} 个项目',
+      count_other: '{{value}} 个项目',
       project: '项目',
       share: '占比',
       sessions: '会话数',
@@ -391,7 +390,6 @@ export const zhCN = {
       viewSessionsFor: '查看 {{project}} 的会话',
       summary: {
         label: '项目概览',
-        projectCount: '项目数',
         totalTokens: '总 Token',
         totalSessions: '总会话数',
         topProject: '最高占比项目',

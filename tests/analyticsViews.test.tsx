@@ -109,8 +109,9 @@ describe('analytics tables', () => {
       'zh-CN'
     );
 
-    expect(markup).toContain('项目汇总');
-    expect(markup).toContain('class="page-header"');
+    expect(markup).toContain('<h1>项目</h1>');
+    expect(markup).toMatch(/>1 个项目<\/span>/);
+    expect(markup).toContain('>全部</span>');
     expect(markup).toContain('project-donut-chart');
     expect(markup).toContain('aria-label=');
     expect(markup).toContain('1,300');
@@ -150,10 +151,25 @@ describe('analytics tables', () => {
       </I18nextProvider>
     );
 
-    expect(screen.getByRole('region', { name: 'Project overview' }).textContent).toContain(
-      '2 projects'
-    );
-    expect(screen.getByRole('table', { name: 'Project list' })).toBeTruthy();
+    const heading = screen.getByRole('heading', { level: 1, name: 'Projects' });
+    expect(heading.closest('header')?.textContent).toContain('2 projects');
+    const overview = screen.getByRole('region', { name: 'Project overview' });
+    expect([...overview.querySelectorAll('dt')].map(({ textContent }) => textContent)).toEqual([
+      'Total tokens',
+      'Total sessions',
+      'Top project',
+    ]);
+    expect([...overview.querySelectorAll('dd')].map(({ textContent }) => textContent)).toEqual([
+      '2,000',
+      '2',
+      'repo',
+    ]);
+    const table = screen.getByRole('table', { name: 'Project list' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map(({ textContent }) => textContent)
+    ).toEqual(['Project', 'Total tokens', 'Share', 'Sessions', 'Action']);
 
     fireEvent.click(screen.getByRole('button', { name: 'View sessions for repo' }));
     expect(onSelect).toHaveBeenCalledWith('C:\\repo');
@@ -197,11 +213,17 @@ describe('analytics tables', () => {
       </I18nextProvider>
     );
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search projects' }), {
+    const search = screen.getByRole('searchbox', { name: 'Search projects' });
+    const chart = screen.getByRole('list', { name: 'Project legend' });
+    expect(screen.queryByText('Showing 2 of 2 projects')).toBeNull();
+    fireEvent.change(search, {
       target: { value: 'other' },
     });
     expect(screen.getByRole('button', { name: 'View sessions for other' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'View sessions for repo' })).toBeNull();
+    expect(screen.getByText('Showing 1 of 2 projects')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Project legend' })).toBe(chart);
+    expect(within(chart).getAllByRole('listitem')).toHaveLength(2);
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search projects' }), {
       target: { value: 'missing' },
@@ -209,6 +231,7 @@ describe('analytics tables', () => {
     expect(screen.getByText('No matching projects')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(screen.getByRole('button', { name: 'View sessions for repo' })).toBeTruthy();
+    expect(document.activeElement).toBe(search);
   });
 
   it('keeps matching project rows open while typing and clearing search', () => {
@@ -226,7 +249,7 @@ describe('analytics tables', () => {
     const toggle = detail();
     const row = toggle.closest('tr');
     const search = screen.getByRole('searchbox', { name: 'Search projects' });
-    const overview = screen.getByRole('region', { name: 'Project overview' });
+    const heading = screen.getByRole('heading', { level: 1, name: 'Projects' }).closest('header');
     fireEvent.click(toggle);
     search.focus();
 
@@ -237,12 +260,16 @@ describe('analytics tables', () => {
       ['', 8],
     ] as const) {
       fireEvent.change(search, { target: { value: query } });
-      expect(screen.getByText(`Showing ${count} of 8 projects`)).toBeTruthy();
+      if (query) {
+        expect(screen.getByText(`Showing ${count} of 8 projects`)).toBeTruthy();
+      } else {
+        expect(screen.queryByText('Showing 8 of 8 projects')).toBeNull();
+      }
       expect(document.activeElement).toBe(search);
       expect(detail()).toBe(toggle);
       expect(detail().closest('tr')).toBe(row);
       expect(detail().closest('details')?.open).toBe(true);
-      expect(overview.textContent).toContain('8 projects');
+      expect(heading?.textContent).toContain('8 projects');
     }
 
     fireEvent.change(search, { target: { value: 'no such project' } });
@@ -368,6 +395,9 @@ describe('analytics tables', () => {
       name: /repo.*100(?:\.0)?%.*1,300 tokens.*1 session/i,
     });
 
+    expect(
+      segment.querySelector('.project-donut-segment-visible')?.getAttribute('stroke-dasharray')
+    ).toBe('100 0');
     fireEvent.pointerEnter(segment);
     expect(screen.getByRole('tooltip').textContent).toContain('C:\\repo');
     expect(screen.getByRole('tooltip').textContent).toContain('100.0%');
@@ -434,6 +464,14 @@ describe('analytics tables', () => {
 
     fireEvent.pointerEnter(repoLegendItem);
     expect(repoSegment.classList.contains('is-active')).toBe(true);
+    expect(
+      repoLegendItem.querySelector<HTMLElement>('.project-donut-legend-track > span')?.style.width
+    ).toBe('50%');
+    expect(
+      repoSegment.querySelector('.project-donut-segment-hit')?.getAttribute('stroke-dasharray')
+    ).toBe('50 50');
+    const visibleArc = repoSegment.querySelector('.project-donut-segment-visible');
+    expect(parseFloat(visibleArc?.getAttribute('stroke-dasharray') ?? '')).toBeLessThan(50);
     expect(screen.getByRole('tooltip').textContent).toContain('C:\\repo');
     fireEvent.pointerLeave(repoLegendItem);
 

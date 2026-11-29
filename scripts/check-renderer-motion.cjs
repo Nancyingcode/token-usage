@@ -415,6 +415,9 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
   };
 
   const verifyProjectRow = async (reduced) => {
+    const sessionRange = await evaluate(
+      () => document.querySelector('.sessions-period').textContent
+    );
     resize(OVERVIEW_WINDOW);
     await navigate('projects');
     await waitFor(ROW_DETAILS);
@@ -426,6 +429,9 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
         const details = summary.closest('details');
         const arrow = getComputedStyle(summary.querySelector('svg'));
         const fields = details.querySelector('.usage-row-details-fields');
+        const table = summary.closest('table');
+        const headers = [...table.tHead.rows[0].cells];
+        const main = table.closest('main');
         return {
           open: details.open,
           focused: document.activeElement === summary,
@@ -434,22 +440,35 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
           duration: arrow.transitionDuration,
           direction: arrow.transform,
           fieldsDuration: getComputedStyle(fields).transitionDuration,
+          visibleColumns: headers.filter((header) => header.checkVisibility()).length,
+          pathVisible: summary.querySelector('small').checkVisibility(),
+          fits: main.scrollWidth <= main.clientWidth + 1,
         };
       }, ROW_DETAILS);
     await key(ENTER);
     await paint();
     const opened = await readDetails();
     assert.ok(opened.open && opened.focused && opened.visible);
+    assert.ok(opened.fits);
+    assert.equal(opened.visibleColumns, 3);
+    assert.equal(opened.pathVisible, false);
+    assert.equal(
+      await evaluate(() => document.querySelector('.project-period').textContent),
+      sessionRange
+    );
     assert.equal(opened.fieldsDuration, '0s');
     assert.equal(opened.property, reduced ? 'none' : 'transform');
     assert.equal(opened.duration, reduced ? '0s' : '0.14s');
     if (reduced) {
-      assert.equal(opened.direction, 'matrix(-1, 0, 0, -1, 0, 0)');
+      assert.equal(opened.direction, 'matrix(0, 1, -1, 0, 0, 0)');
     }
-    resize(WIDE_WINDOW);
+    resize(DEFAULT_SESSION_WINDOW);
     await paint();
     await assertFocused(ROW_DETAILS);
-    assert.equal((await readDetails()).open, true);
+    const wide = await readDetails();
+    assert.ok(wide.open && wide.fits);
+    assert.equal(wide.visibleColumns, 5);
+    assert.equal(wide.pathVisible, true);
     resize(OVERVIEW_WINDOW);
     await paint();
     await key(SPACE);
@@ -458,6 +477,20 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
     assert.equal(closed.open, false);
     assert.equal(closed.visible, false);
     assert.equal(closed.focused, true);
+
+    const projectPath = await evaluate(
+      () => document.querySelector('.project-name-copy small').title
+    );
+    await focus('.project-session-action');
+    await key(ENTER);
+    await waitFor('.project-filter-chip');
+    assert.deepEqual(
+      await evaluate(() => [
+        document.querySelector('.project-filter-chip').title,
+        document.querySelector('.sessions-period').textContent,
+      ]),
+      [projectPath, sessionRange]
+    );
   };
   await verifySessionRow(false);
   await verifyProjectRow(false);
@@ -730,9 +763,10 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
   );
   assert.equal(
     await evaluate(() => {
-      const container = document.querySelector('.project-table-scroll');
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      return container.clientWidth < 68 * rem;
+      const secondaryColumn = document.querySelector(
+        '.project-table thead .project-secondary-column'
+      );
+      return secondaryColumn && !secondaryColumn.checkVisibility();
     }),
     true
   );
