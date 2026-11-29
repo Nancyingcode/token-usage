@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>概览 · 活动日历</title>
+<style>
+* { box-sizing:border-box }
+:root { font:14px "Segoe UI","Microsoft YaHei UI",sans-serif; color:#142a24; background:#f2f7f5; color-scheme:light }
+body { margin:0; padding:20px; }
+article { max-width:1080px; margin:auto; background:white; border:1px solid #d5e3dd; border-radius:12px; box-shadow:0 1px 2px #102b270a; }
+header,.week,.history { margin:0 22px; }
+header,.legend,.history-head,.week-label { display:flex; align-items:center; }
+header { min-height:61px; justify-content:space-between; border-bottom:1px solid #e2ebe7; }
+h1 { margin:0; font-size:20px; }
+button { font:inherit; cursor:pointer; border:1px solid #c8dad2; background:#fff; color:#203d32; border-radius:7px; padding:6px 11px; min-width:114px; }
+button:hover { background:#f0f7f4 }
+button:focus-visible { outline:2px solid #217853; outline-offset:2px; }
+button::after { content:""; display:inline-block; width:6px; height:6px; margin:0 2px 3px 9px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+button[aria-expanded="true"]::after { transform:rotate(225deg); margin-bottom:0; }
+.week { padding:16px 0 18px; display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.week-label { align-items:flex-start; flex-direction:column; gap:5px; }
+.week-label strong { font-size:15px; }
+small,.legend,.months,.weekdays { color:#536b61; font-size:12px; }
+.days { display:grid; grid-template-columns:repeat(7,minmax(42px,60px)); gap:8px; }
+.day { display:grid; justify-items:center; gap:6px; font-size:13px; font-variant-numeric:tabular-nums; }
+.day i { width:100%; max-width:44px; height:19px; border-radius:4px; }
+.legend { gap:5px; white-space:nowrap; }
+.legend i,.mini { width:12px; height:12px; border-radius:3px; display:inline-block; }
+.l0 { background:#e7eeeb } .l1 { background:#b3e3cd } .l2 { background:#75c99e } .l3 { background:#37a574 } .l4 { background:#176446 }
+.outside { background:repeating-linear-gradient(135deg,#ecf2ef 0 5px,#dbe6e0 5px 6px,#ecf2ef 6px 10px); }
+.history { border-top:1px solid #e2ebe7; padding:13px 0 18px; }
+.history-head { justify-content:space-between; margin-bottom:10px; font-size:13px; }
+.history-head strong { font-weight:600; }
+.scroll { overflow-x:auto; }
+.calendar { min-width:730px; display:grid; grid-template-columns:34px 1fr; gap:5px 7px; }
+.months,.grid { display:grid; grid-template-columns:repeat(53,minmax(0,1fr)); gap:4px; }
+.months { height:18px; grid-column:2; align-items:start; font-size:11px; }
+.months span { white-space:nowrap; }
+.months span:first-child { justify-self:end; padding-right:2px; }
+.weekdays,.grid { display:grid; grid-template-rows:repeat(7,13px); row-gap:3px; grid-auto-flow:column; }
+.weekdays { text-align:right; align-items:center; font-size:11px; }
+.grid i { border-radius:2.5px; }
+[hidden] { display:none }
+@media(max-width:740px) { body{padding:10px} .week{display:grid;grid-template-columns:1fr auto;gap:12px} .days{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(7,1fr)} .week-label{flex-direction:row;align-items:baseline}.legend{grid-column:2;grid-row:1} }
+</style>
+</head>
+<body>
+<article aria-label="活动日历">
+<header><h1>活动</h1><button type="button" aria-controls="history" aria-expanded="false">显示 53 周</button></header>
+<div class="week">
+<div class="week-label"><strong>所选周</strong><small>11 月 22 日 – 28 日</small></div>
+<div class="days" aria-label="所选周每日用量"></div>
+<div class="legend" aria-label="用量由少到多">少<i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>多</div>
+</div>
+<section class="history" id="history" hidden>
+<div class="history-head"><strong>近 53 周</strong><div class="legend"><i class="outside"></i>所选范围外</div></div>
+<div class="scroll"><div class="calendar">
+<div class="months"></div><div class="weekdays"><span style="grid-row:2">周一</span><span style="grid-row:4">周三</span><span style="grid-row:6">周五</span></div>
+<div class="grid" aria-label="53 周日历，最右一列为所选周"></div>
+</div></div>
+</section>
+</article>
+<script>
+const levels=[0,0,1,2,1,3,4];
+const usage=[0,0,1264832,9652148,3118560,21642356,30931717];
+const grid=document.querySelector('.grid');
+const months=new Map();
+const formatter=new Intl.NumberFormat('zh-CN');
+levels.forEach((level,day)=>{
+  const item=document.createElement('span');
+  item.className='day';
+  item.textContent=String(22+day);
+  item.title='11 月 '+(22+day)+' 日 · '+formatter.format(usage[day])+' Token';
+  item.setAttribute('aria-label',item.title);
+  const swatch=document.createElement('i');
+  swatch.className='l'+level;
+  item.append(swatch);
+  document.querySelector('.days').append(item);
+});
+for(let week=0;week<53;week++){
+  for(let day=0;day<7;day++){
+    const date=new Date(Date.UTC(2026,10,22-(52-week)*7+day));
+    if((week===0&&day===0)||date.getUTCDate()===1)months.set(week,date.getUTCMonth()+1);
+    const cell=document.createElement('i');
+    cell.className=week===52?'l'+levels[day]:'outside';
+    grid.append(cell);
+  }
+}
+for(const [week,month] of months){
+  const label=document.createElement('span');
+  label.textContent=month+'月';
+  label.style.gridColumn=String(week+1);
+  document.querySelector('.months').append(label);
+}
+const toggle=document.querySelector('button');
+const historyPanel=document.querySelector('#history');
+toggle.addEventListener('click',()=>{
+  const opening=historyPanel.hidden;
+  historyPanel.hidden=!opening;
+  toggle.setAttribute('aria-expanded',String(opening));
+  toggle.textContent=opening?'收起 53 周':'显示 53 周';
+  if(opening){const scroll=document.querySelector('.scroll');scroll.scrollLeft=scroll.scrollWidth}
+});
+</script>
+</body>
+</html>

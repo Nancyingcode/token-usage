@@ -57,7 +57,7 @@ const withinTimeout = async (operation, description) => {
   }
 };
 
-const checkRendererMotion = async (browserWindow, directory, pressKey) => {
+const checkRendererMotion = async (browserWindow, directory, pressKey, saveScreenshot) => {
   const { webContents } = browserWindow;
   const evaluate = (fn, ...args) =>
     withinTimeout(
@@ -195,6 +195,54 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
         getComputedStyle(dialog, '::backdrop').animationName,
       ];
     }, DATE_DIALOG);
+
+  const weekBounds = () =>
+    evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const panel = box('.activity-panel');
+      return [
+        '.activity-window-toggle',
+        '.activity-week-days',
+        '.activity-week-summary .activity-legend',
+      ].map((selector) => {
+        const item = box(selector);
+        return [item.x - panel.x, item.y - panel.y, item.width, item.height];
+      });
+    });
+  for (const size of [DEFAULT_SESSION_WINDOW, OVERVIEW_WINDOW]) {
+    await openOverview(size, 'zh-CN', 'mint-light', 'reduce', 'overview-week');
+    const toggle = '.activity-window-toggle';
+    const before = await weekBounds();
+    assert.ok(
+      await evaluate(() =>
+        Array.from(document.querySelectorAll('.overview-summary .metric-copy strong')).every(
+          (amount) =>
+            amount.getBoundingClientRect().height <=
+            parseFloat(getComputedStyle(amount).lineHeight) + 1
+        )
+      ),
+      'Overview metric values should fit on one line in the weekly fixture'
+    );
+    assert.equal(await evaluate(() => document.querySelectorAll('.activity-week-day').length), 7);
+    assert.equal(await evaluate(() => document.querySelector('.activity-grid') === null), true);
+    await saveScreenshot(`overview-${size[0]}-week`);
+    await focus(toggle);
+    await key(ENTER);
+    await waitFor('.activity-grid');
+    assert.deepEqual(await weekBounds(), before);
+    assert.equal(
+      await evaluate(() => document.querySelector('.activity-grid').children.length),
+      371
+    );
+    await assertFocused(toggle);
+    await evaluate(() =>
+      document.querySelector('.activity-panel').scrollIntoView({ block: 'end' })
+    );
+    await saveScreenshot(`overview-${size[0]}-53-weeks`);
+    await key(SPACE);
+    await assertFocused(toggle);
+    assert.deepEqual(await weekBounds(), before);
+  }
 
   await openOverview(OVERVIEW_WINDOW, 'en', 'mint-light', 'no-preference');
   const pageStarts = (await starts('view-enter')).filter((item) =>

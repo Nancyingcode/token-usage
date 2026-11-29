@@ -328,6 +328,7 @@ const AppContent: React.FC<AppContentProps> = ({
               period={period}
               scannedAt={model.result.scannedAt}
               overviewDateFilter={model.overviewDateFilter}
+              periodDateRange={periodDateRange}
             />
           ) : null}
           {showSessions ? (

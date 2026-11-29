@@ -355,12 +355,12 @@ const runElectron = async () => {
       const notice = document.querySelector('.pricing-quality-notice');
       if (!notice) return null;
       const heading = document.querySelector('.page-header');
-      const subtitle = heading.querySelector('.page-header-copy > p');
+      const metrics = document.querySelector('.overview-summary .metric-grid');
       const summary = notice.querySelector('summary');
       const { x, y, width, height } = summary.getBoundingClientRect();
       return {
         heading: heading.getBoundingClientRect().toJSON(),
-        subtitle: subtitle.getBoundingClientRect().toJSON(),
+        metrics: metrics.getBoundingClientRect().toJSON(),
         box: notice.getBoundingClientRect().toJSON(),
         summary: summary.textContent,
         open: notice.open,
@@ -386,10 +386,10 @@ const runElectron = async () => {
     const copy = PARTIAL_PRICING_COPY[fixture.locale];
     const closed = await measurePricingNotice();
     assert.ok(closed?.summary.includes(copy.title), `${label}: partial pricing notice is missing`);
-    const gap = closed.box.top - closed.subtitle.bottom;
+    const gap = closed.box.top - closed.metrics.bottom;
     assert.ok(
       gap >= 0 && gap <= MAX_PRICING_NOTICE_GAP,
-      `${label}: overview subtitle-to-pricing notice gap is ${gap}px`
+      `${label}: overview metrics-to-pricing notice gap is ${gap}px`
     );
     const unpricedTokens = EXPECTED_UNPRICED_TOKENS[fixture.range ?? 'default'];
     const count = new Intl.NumberFormat(fixture.locale).format(unpricedTokens);
@@ -485,7 +485,7 @@ const runElectron = async () => {
   };
   try {
     if (checkMotion) {
-      await checkRendererMotion(window, directory, pressKey);
+      await checkRendererMotion(window, directory, pressKey, saveScreenshot);
       return;
     }
     for (const fixture of CASES) {
