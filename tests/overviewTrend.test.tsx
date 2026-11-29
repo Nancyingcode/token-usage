@@ -280,7 +280,8 @@ describe('buildTrendPoints', () => {
           />
         </I18nextProvider>
       );
-      expect(dates.mock.calls.length).toBeLessThanOrEqual(2);
+      // 日期范围、周摘要和日历共用各自的格式化器；格子数量与悬停次数不增加实例数。
+      expect(dates.mock.calls.length).toBeLessThanOrEqual(6);
       const initialCalls = dates.mock.calls.length;
       fireEvent.mouseEnter(screen.getByTestId('activity-day-2026-07-20'));
       expect(screen.getByRole('tooltip').textContent).toContain('July 20, 2026');
@@ -442,7 +443,7 @@ describe('buildTrendPoints', () => {
     expect(markup).toContain('Token Usage Trend');
     expect(markup).toContain('class="page-header"');
     expect(markup).toContain('class="page-stack page-stack--overview"');
-    expect(markup.match(/Total Tokens/g)).toHaveLength(1);
+    expect(markup.match(/Total Tokens/g)).toHaveLength(2);
     expect(markup).not.toContain('Cost Trends');
     expect(markup).not.toContain('>Input<');
     expect(markup).toContain('class="trend-line"');
@@ -525,6 +526,34 @@ describe('buildTrendPoints', () => {
     expect(point.isConnected).toBe(false);
   });
 
+  it('keeps the rolling seven days in place while revealing their 53-week context', () => {
+    const { container } = render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <Overview
+          summary={buildUsageSummary([PRICED_SESSION])}
+          pricing={PRICING}
+          period="week"
+          scannedAt="2026-07-20T12:00:00Z"
+        />
+      </I18nextProvider>
+    );
+    const strip = screen.getByRole('group', { name: 'Selected week' });
+    const days = Array.from(strip.querySelectorAll('[tabindex="0"]'));
+    expect(days).toHaveLength(7);
+    expect(days[0].getAttribute('aria-label')).toContain('July 14');
+    const toggle = screen.getByRole('button', { name: 'Show 53 weeks' });
+    expect(container.querySelector('.activity-grid')).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByRole('group', { name: 'Selected week' })).toBe(strip);
+    expect(strip.querySelector('[tabindex="0"]')).toBe(days[0]);
+    expect(container.querySelectorAll('.activity-grid .activity-cell-slot')).toHaveLength(371);
+    expect(container.querySelectorAll('.activity-grid .outside-period')).toHaveLength(359);
+    expect(container.querySelectorAll('.activity-grid .future')).toHaveLength(5);
+    fireEvent.click(toggle);
+    expect(container.querySelector('.activity-grid')).toBeNull();
+    expect(strip.querySelector('[tabindex="0"]')).toBe(days[0]);
+  });
+
   it('shows the same activity tooltip on mouse hover and keyboard focus', () => {
     render(
       <I18nextProvider i18n={createTestI18n('en')}>
@@ -571,38 +600,41 @@ describe('buildTrendPoints', () => {
       </I18nextProvider>
     );
     const { rerender } = render(overview([PRICED_SESSION], selectedRange));
-    const calendar = screen.getByRole('group', { name: 'Token activity calendar' });
+    const strip = screen.getByRole('group', { name: 'Selected week' });
     const toggle = screen.getByRole('button', { name: 'Show 53 weeks' });
-    expect(calendar.dataset.weekCount).toBe('1');
-    expect(calendar.querySelectorAll('[tabindex="0"]')).toHaveLength(3);
+    expect(screen.queryByRole('group', { name: 'Token activity calendar' })).toBeNull();
+    expect(strip.querySelectorAll('[tabindex="0"]')).toHaveLength(3);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     toggle.focus();
     fireEvent.click(toggle);
 
+    const calendar = screen.getByRole('group', { name: 'Token activity calendar' });
     expect(calendar.dataset.weekCount).toBe('53');
     expect(calendar.dataset.dayCount).toBe('371');
     expect(calendar.querySelectorAll('[tabindex="0"]')).toHaveLength(3);
     expect(screen.queryByTestId('activity-day-2026-07-19')).toBeNull();
     expect(screen.getByTestId('activity-day-2026-07-21').classList.contains('level-0')).toBe(true);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Show selected weeks' })).toBe(toggle);
+    expect(screen.getByRole('button', { name: 'Collapse 53 weeks' })).toBe(toggle);
     expect(document.activeElement).toBe(toggle);
 
     rerender(overview([PRICED_SESSION, UNKNOWN_SESSION], selectedRange));
-    expect(screen.getByRole('button', { name: 'Show selected weeks' })).toBe(toggle);
+    expect(screen.getByRole('button', { name: 'Collapse 53 weeks' })).toBe(toggle);
     expect(calendar.dataset.weekCount).toBe('53');
     expect(document.activeElement).toBe(toggle);
     fireEvent.click(toggle);
 
-    expect(calendar.dataset.weekCount).toBe('1');
+    expect(calendar.isConnected).toBe(false);
+    expect(strip.querySelectorAll('[tabindex="0"]')).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Show 53 weeks' })).toBe(toggle);
     expect(document.activeElement).toBe(toggle);
 
     fireEvent.click(toggle);
     rerender(overview([PRICED_SESSION], { ...selectedRange, endDate: '2026-07-26' }));
-    expect(screen.getByRole('group', { name: 'Token activity calendar' }).dataset.weekCount).toBe(
-      '2'
-    );
+    expect(screen.queryByRole('group', { name: 'Token activity calendar' })).toBeNull();
+    expect(
+      screen.getByRole('group', { name: 'Selected week' }).querySelectorAll('[tabindex="0"]')
+    ).toHaveLength(7);
     expect(screen.getByRole('button', { name: 'Show 53 weeks' })).toBeTruthy();
   });
 

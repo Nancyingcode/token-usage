@@ -158,8 +158,8 @@ const App: React.FC = () => {
   const compressedData = useCompressedData();
   const themeState = useTheme();
   const isOverview = activeView === 'overview';
-  const isSessions = activeView === 'sessions';
-  const mainPanelVariant = isOverview || isSessions ? ` main-panel--${activeView}` : '';
+  const usesCanvasLayout = isOverview || activeView === 'sessions' || activeView === 'tools';
+  const mainPanelVariant = usesCanvasLayout ? ` main-panel--${activeView}` : '';
   const activeOverviewRange = isOverview ? overviewDateRange : undefined;
   const costOptimizationEnabled = needsCostOptimization(activeView);
   const costOptimizationState = useCostOptimizationSnapshot(period, costOptimizationEnabled);
@@ -293,14 +293,13 @@ const App: React.FC = () => {
     []
   );
 
-  const { filteredSummary, overviewDateFilter, sessionDateRange } = useMemo(() => {
+  const { filteredSummary, overviewDateFilter, periodDateRange } = useMemo(() => {
     const now = new Date();
     if (!activeOverviewRange) {
       return {
         filteredSummary: result ? filterUsageSummary(result.summary, period, now) : null,
         overviewDateFilter: undefined,
-        sessionDateRange:
-          period === 'total' ? undefined : getInitialUsageDateRange(period, [], now),
+        periodDateRange: period === 'total' ? undefined : getInitialUsageDateRange(period, [], now),
       };
     }
 
@@ -309,7 +308,7 @@ const App: React.FC = () => {
         ? filterUsageSummaryByDateRange(result.summary, activeOverviewRange, now)
         : null,
       overviewDateFilter: { range: activeOverviewRange, today: formatLocalDateKey(now) },
-      sessionDateRange: undefined,
+      periodDateRange: undefined,
     };
   }, [period, result, activeOverviewRange]);
   const costProjectOptions = useMemo(
@@ -392,7 +391,7 @@ const App: React.FC = () => {
             onFocusedPolicyConsumed={clearFocusedPolicy}
             onProjectSelect={handleProjectSelect}
             selectedProjectPath={selectedProjectPath}
-            sessionDateRange={sessionDateRange}
+            periodDateRange={periodDateRange}
             onClearProjectFilter={clearProjectFilter}
             costOptimizationModel={costOptimizationModel}
             costProjectOptions={costProjectOptions}

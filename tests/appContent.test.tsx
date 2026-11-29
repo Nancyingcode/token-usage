@@ -330,6 +330,7 @@ describe('AppContent', () => {
         onRefresh={vi.fn()}
         onProjectSelect={vi.fn()}
         selectedProjectPath={null}
+        periodDateRange={{ startDate: '2026-07-01', endDate: '2026-07-24' }}
         onClearProjectFilter={vi.fn()}
         views={EAGER_VIEWS}
       />
@@ -340,6 +341,7 @@ describe('AppContent', () => {
     expect(markup).toContain('role="button"');
     expect(markup).toContain('project-summary-grid');
     expect(markup).toContain('project-table');
+    expect(markup).toContain('Jul 1 – Jul 24');
   });
 
   it('passes the active project filter to Sessions', () => {
@@ -351,12 +353,14 @@ describe('AppContent', () => {
         onRefresh={vi.fn()}
         onProjectSelect={vi.fn()}
         selectedProjectPath={'C:\\repo'}
+        periodDateRange={{ startDate: '2026-07-01', endDate: '2026-07-24' }}
         onClearProjectFilter={vi.fn()}
         views={EAGER_VIEWS}
       />
     );
 
     expect(markup).toContain('Project: repo');
+    expect(markup).toContain('Jul 1 – Jul 24');
   });
 
   it('renders a diagnosis entry for a matching session source', () => {

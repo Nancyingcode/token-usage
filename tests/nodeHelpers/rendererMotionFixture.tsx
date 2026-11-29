@@ -108,7 +108,37 @@ const resultSessions = Array.from({ length: 30 }, (_, index) => {
     resultProjectNames[projectIndex]
   );
 });
-const sessions = resultsScenario ? resultSessions : standardSessions;
+const makeOverviewSessions = (): UsageSession[] =>
+  [
+    { daysAgo: 0, tokens: 22_589_102, project: 'token-usage' },
+    { daysAgo: 0, tokens: 8_342_615, project: 'comics-reader' },
+    { daysAgo: 1, tokens: 14_768_040, project: 'token-usage' },
+    { daysAgo: 1, tokens: 6_874_316, project: 'quiz-desktop' },
+    { daysAgo: 2, tokens: 3_118_560, project: 'token-usage' },
+    { daysAgo: 3, tokens: 9_652_148, project: 'comics-reader' },
+    { daysAgo: 4, tokens: 1_264_832, project: 'token-usage' },
+  ].map(({ daysAgo, tokens, project }, index) => {
+    const session = makeSession(`overview-${index}`, daysAgo, tokens, project);
+    const outputTokens = Math.round(tokens * 0.036);
+    const inputTokens = tokens - outputTokens;
+    const usage = {
+      inputTokens,
+      outputTokens,
+      cachedInputTokens: Math.round(inputTokens * 0.67),
+      reasoningOutputTokens: Math.round(outputTokens * 0.26),
+    };
+    return {
+      ...session,
+      ...usage,
+      usageSlices: session.usageSlices.map((slice) => ({ ...slice, ...usage })),
+    };
+  });
+const sessions =
+  params.get('scenario') === 'overview-week'
+    ? makeOverviewSessions()
+    : resultsScenario
+      ? resultSessions
+      : standardSessions;
 const policy: BudgetPolicy = {
   id: 'synthetic-policy',
   scope: 'global',

@@ -308,7 +308,9 @@ describe('UI style policy', () => {
 
     expect(overviewPanelRule).toContain('overflow: auto;');
     expect(overviewPanelRule).toContain('flex-direction: column;');
-    expect(overviewGridRule).toContain('grid-template-rows: auto minmax(18.875rem, 1fr) auto;');
+    expect(overviewGridRule).toContain(
+      'grid-template-rows: auto clamp(18.875rem, 41vh, 30rem) auto;'
+    );
     expect(overviewChartRule).toContain('min-height: 18.875rem;');
     expect(views).toContain('@media (max-height: 740px) and (min-width: 761px)');
   });
