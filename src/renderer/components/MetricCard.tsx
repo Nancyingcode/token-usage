@@ -11,17 +11,22 @@ interface MetricCardProps {
   emphasis: 'featured' | 'default';
 }
 
-const MetricCard: React.FC<MetricCardProps> = ({ label, value, detail, icon: Icon, emphasis }) => (
-  <article className={`metric-card metric-card--${emphasis}`}>
-    <div className="metric-copy">
-      <p>{label}</p>
-      <AnimatedValue value={value} animateOnMount={false} />
-      <span>{detail}</span>
-    </div>
-    <div className="metric-icon">
-      <Icon size={ICON_SIZE_SMALL} />
-    </div>
-  </article>
-);
+const MetricCard: React.FC<MetricCardProps> = ({ label, value, detail, icon: Icon, emphasis }) => {
+  const labelId = React.useId();
+  return (
+    <article className={`metric-card metric-card--${emphasis}`}>
+      <div className="metric-copy">
+        <p id={labelId}>{label}</p>
+        <div className="metric-readout" role="group" aria-labelledby={labelId}>
+          <AnimatedValue value={value} animateOnMount={false} />
+        </div>
+        <span>{detail}</span>
+      </div>
+      <div className="metric-icon">
+        <Icon size={ICON_SIZE_SMALL} />
+      </div>
+    </article>
+  );
+};
 
 export default MetricCard;

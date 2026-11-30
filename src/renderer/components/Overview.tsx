@@ -33,6 +33,7 @@ import {
 } from '../utils/formatters';
 import { buildOverviewTrendBuckets, buildTrendTokenTicks } from '../utils/overviewTrend';
 import MetricCard from './MetricCard';
+import OverviewMetricGrid from './OverviewMetricGrid';
 import PageHeader from './PageHeader';
 
 interface OverviewProps {
@@ -640,7 +641,7 @@ const Overview: React.FC<OverviewProps> = ({
         <PricingQualityNotice quality={totalCost} layout="banner" />
       </div>
       <div className="overview-grid">
-        <div key={`${filterKey}:${locale}`} className="metric-grid">
+        <OverviewMetricGrid key={`${filterKey}:${locale}`}>
           <MetricCard
             label={t('overview.totalCost')}
             value={formatUsd(totalCost.pricedCostUsd, locale)}
@@ -673,7 +674,7 @@ const Overview: React.FC<OverviewProps> = ({
             icon={MessageSquareText}
             emphasis="default"
           />
-        </div>
+        </OverviewMetricGrid>
 
         <article className="panel chart-panel">
           <div className="panel-heading compact">

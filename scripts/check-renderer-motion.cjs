@@ -140,6 +140,9 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
       'loading the motion fixture'
     );
     await waitFor('.page-stack--overview .trend-hit-target');
+    await evaluate(async () => {
+      await document.fonts.ready;
+    });
     await paint();
     assert.deepEqual(
       await evaluate(() => ({
@@ -327,6 +330,11 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
         const summary = toggle.closest('[role="row"]');
         const row = document.getElementById(toggle.getAttribute('aria-controls'));
         const details = row?.querySelector('.session-execution-details');
+        const modelCell = details?.querySelector('.session-effort-table tbody th');
+        const modelRange = document.createRange();
+        if (modelCell) modelRange.selectNodeContents(modelCell);
+        const modelLines = new Set(Array.from(modelRange.getClientRects(), (rect) => rect.top))
+          .size;
         const effort = details?.querySelector('.session-effort-panel').getBoundingClientRect();
         const fast = details?.querySelector('.session-fast-shares').getBoundingClientRect();
         const bounds = row?.getBoundingClientRect();
@@ -346,7 +354,8 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
             effort && fast && fast.left >= effort.right && fast.top === effort.top
           ),
           stacked: Boolean(effort && fast && fast.top >= effort.bottom),
-          model: details?.querySelector('.session-effort-table tbody th')?.innerText,
+          model: modelCell?.innerText,
+          modelLines,
           effort: details?.querySelector('.session-effort-table tbody td')?.innerText,
           shares: shares.map((share) => share.querySelector('strong').innerText),
           fieldVisibility: Boolean(
@@ -364,7 +373,8 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
       assert.equal(state.wideColumns, !compact);
       assert.equal(state.sideBySide, !compact);
       assert.equal(state.stacked, compact);
-      assert.equal(state.model, 'motion-test');
+      assert.equal(state.model, 'codex-preview-2026-11-18');
+      if (!compact) assert.equal(state.modelLines, 1, 'The full model ID should fit on one line');
       assert.equal(state.effort, 'ultra');
       assert.deepEqual(state.shares, ['100.00%', '100.00%']);
       assert.equal(state.fieldVisibility, false);

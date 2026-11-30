@@ -16,6 +16,9 @@ files:
   - out/preload/**/*
   - out/renderer/**/*
   - package.json
+extraResources:
+  - from: src/renderer/assets/fonts/licenses
+    to: licenses/fonts
 win:
   executableName: CodexTokenUsage
   target:

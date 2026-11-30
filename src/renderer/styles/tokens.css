@@ -240,7 +240,12 @@
 }
 
 :root {
+  --font-family-ui:
+    'Token Usage Inter', 'Token Usage Source Han', 'Segoe UI', 'Microsoft YaHei UI', system-ui,
+    sans-serif;
   --font-size-label: 0.625rem;
+  --font-size-axis-tick: 0.625rem;
+  --font-size-nav-group-zh: 0.75rem;
   --font-size-body-small: 0.75rem;
   --font-size-body: 0.8125rem;
   --font-size-title: 1.375rem;

@@ -1,14 +1,6 @@
 /* Migrated legacy view and feature rules. New layered overrides follow below. */
 
 :root {
-  font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
   color: var(--color-text);
   background: var(--color-canvas);
   font-synthesis: none;
@@ -3061,8 +3053,10 @@ code {
 }
 
 .overview-heading {
+  --font-size-overview-heading: 2.125rem;
   display: grid;
   gap: var(--space-2);
+  container: overview-header / inline-size;
 }
 
 .overview-heading .page-header {
@@ -3071,6 +3065,83 @@ code {
 
 .overview-heading h1 {
   color: var(--color-text);
+  font-size: var(--font-size-overview-heading);
+}
+
+@container overview-header (width < 58rem) {
+  .overview-heading .page-header {
+    --font-size-overview-heading: 1.875rem;
+  }
+}
+
+:root:lang(zh) main h1 {
+  letter-spacing: normal;
+}
+
+.page-stack--overview .overview-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.overview-grid > .metric-grid {
+  --metric-copy-min-width: 11.5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.overview-grid > .metric-grid[data-columns='4'] {
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+}
+
+.overview-grid > .metric-grid[data-columns='2'] {
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
+}
+
+.overview-grid .metric-card {
+  position: relative;
+  display: block;
+  min-inline-size: 0;
+}
+
+.overview-grid .metric-icon {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-end: var(--space-4);
+}
+
+.overview-grid .metric-copy {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.overview-grid .metric-copy > :is(p, span) {
+  /* 标题和说明可以折行，卡片的固有宽度由需要完整保留的读数决定。 */
+  contain: inline-size;
+}
+
+.overview-grid .metric-copy > p {
+  min-block-size: var(--space-6);
+  padding-inline-end: var(--space-8);
+}
+
+.overview-grid .metric-copy > span {
+  /* 为说明保留可读宽度，避免借宽时把文字挤成每行几个字。 */
+  contain-intrinsic-inline-size: var(--metric-copy-min-width);
+}
+
+.overview-grid .metric-copy strong {
+  inline-size: max-content;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.overview-grid .metric-readout {
+  /* Chromium 让实际可滚动的区域进入 Tab 顺序；纵向字形边界不应创建停靠点。 */
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.overview-grid .metric-readout:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 
 .main-panel--overview .overview-grid {
@@ -4284,8 +4355,12 @@ code {
   text-align: start;
 }
 
+.session-effort-table td:nth-child(n + 3) {
+  font-variant-numeric: tabular-nums;
+}
+
 .session-effort-table tr > :first-child {
-  width: 30%;
+  width: 34%;
   padding-inline-start: 0;
 }
 
@@ -4294,7 +4369,7 @@ code {
 }
 
 .session-effort-table tr > :nth-child(3) {
-  width: 11%;
+  width: 9%;
 }
 
 .session-effort-table tr > :nth-child(4) {
@@ -6476,12 +6551,16 @@ code {
 
 .trend-x-axis {
   fill: var(--color-text-muted);
-  font-size: var(--font-size-label);
 }
 
 .trend-y-axis {
   fill: var(--color-text);
-  font-size: var(--font-size-label);
+}
+
+.trend-x-axis,
+.trend-y-axis {
+  font-size: var(--font-size-axis-tick);
+  font-variant-numeric: tabular-nums;
 }
 
 .trend-peak-label {

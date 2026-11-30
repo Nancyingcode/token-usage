@@ -39,7 +39,7 @@ const dateBefore = (days: number): Date => {
   date.setDate(date.getDate() - days);
   return date;
 };
-const modelId = 'motion-test';
+const modelId = 'codex-preview-2026-11-18';
 const sessionsDir = 'C:\\synthetic-motion-fixture';
 const defaultProjectName = 'Synthetic project';
 const resultProjectNames = Array.from(
