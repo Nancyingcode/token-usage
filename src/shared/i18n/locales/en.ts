@@ -167,6 +167,7 @@ export const en = {
       title: 'Application theme',
       description: 'Choose a complete color theme. Your selection applies across every page.',
       themeLabel: 'Theme',
+      current: 'Current theme: {{theme}}',
       saved: 'Theme saved.',
       saveError: 'Unable to save the theme. The previous theme is still active.',
       light: 'Light',
@@ -199,8 +200,8 @@ export const en = {
     dataPath: 'Data path',
     codexSessions: 'Codex Sessions',
     sessionsDirectory: 'Sessions directory',
-    dataPathDescription:
-      'Choose the folder that contains Codex session JSONL files. Saving triggers a new read-only scan.',
+    directoryTitle: 'Session data directory',
+    dataPathDescription: 'Saving the folder starts a new read-only scan of your sessions.',
     defaultPath: 'Default: {{path}}',
     savePath: 'Save path',
     savingPath: 'Saving path',
@@ -226,6 +227,9 @@ export const en = {
     costDescription:
       'Cost uses the model recorded in local sessions and the Budgets price table. Unknown models remain unpriced, and estimates do not represent an actual bill.',
     warnings: 'Warnings',
+    notesTitle: 'Scan warnings and notes',
+    moreWarnings_one: '{{count}} more warning',
+    moreWarnings_other: '{{count}} more warnings',
     scanWarnings_one: '{{count}} scan warning',
     scanWarnings_other: '{{count}} scan warnings',
     noWarnings: 'No parser warnings found.',
