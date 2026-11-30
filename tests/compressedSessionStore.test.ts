@@ -584,59 +584,71 @@ describe('compressed session store', () => {
     }
   );
 
-  it('reuses at most two verification buffers while restoring cached originals concurrently', async () => {
-    const sourceFiles = await Promise.all(
-      Array.from({ length: 5 }, async (_, index) => {
-        const source = join(sessionsDir, `${index}.jsonl.zst`);
-        await writeFile(source, validSession(index + 1));
-        return source;
-      })
-    );
-    const imported = await makeStore().importFiles(sessionsDir, sourceFiles);
-    const { manifest, rootDirectory } = await readManifest(storageDir);
-    const rawPaths = new Set(
-      Object.values(manifest.entries).map(({ localRelativePath }) =>
-        join(rootDirectory, localRelativePath)
-      )
-    );
-    const original = await vi.importActual<typeof FilePromises>('node:fs/promises');
-    const handles: FilePromises.FileHandle[] = [];
-    let releaseHandles = (): void => undefined;
-    const handleGate = new Promise<void>((resolveGate) => {
-      releaseHandles = resolveGate;
-    });
-    vi.mocked(open).mockImplementation(async (path, flags, mode) => {
-      const handle = await original.open(path, flags, mode);
-      if (typeof path === 'string' && rawPaths.has(path)) {
-        vi.spyOn(handle, 'read');
-        handles.push(handle);
-        await handleGate;
-      }
-      return handle;
-    });
-    const restoring = makeStore().load(sessionsDir);
-    try {
-      await vi.waitFor(() => expect(handles).toHaveLength(2));
-      releaseHandles();
-      expect(await restoring).toEqual(imported.snapshot);
-      expect(handles).toHaveLength(sourceFiles.length);
-      const buffers = handles.flatMap((handle) =>
-        vi.mocked(handle.read).mock.calls.map(([buffer]) => buffer)
+  it.each([
+    { paddingBytes: 0, lanes: 2 },
+    { paddingBytes: 32 * 1024 * 1024, lanes: 4 },
+  ])(
+    'reuses $lanes verification buffers for cached originals with $paddingBytes padding',
+    async ({ paddingBytes, lanes }) => {
+      const sourceFiles = await Promise.all(
+        Array.from({ length: 5 }, async (_, index) => {
+          const source = join(sessionsDir, `${index}.jsonl.zst`);
+          await writeFile(
+            source,
+            validSession(index + 1) + (index === 0 ? ' '.repeat(paddingBytes) : '')
+          );
+          return source;
+        })
       );
-      expect(new Set(buffers).size).toBe(2);
-      expect(handles.every(({ fd }) => fd === -1)).toBe(true);
-    } finally {
-      releaseHandles();
-      await restoring;
-      vi.mocked(open).mockImplementation(original.open);
+      const imported = await makeStore().importFiles(sessionsDir, sourceFiles);
+      const { manifest, rootDirectory } = await readManifest(storageDir);
+      const rawPaths = new Set(
+        Object.values(manifest.entries).map(({ localRelativePath }) =>
+          join(rootDirectory, localRelativePath)
+        )
+      );
+      const original = await vi.importActual<typeof FilePromises>('node:fs/promises');
+      const handles: FilePromises.FileHandle[] = [];
+      let releaseHandles = (): void => undefined;
+      const handleGate = new Promise<void>((resolveGate) => {
+        releaseHandles = resolveGate;
+      });
+      vi.mocked(open).mockImplementation(async (path, flags, mode) => {
+        const handle = await original.open(path, flags, mode);
+        if (typeof path === 'string' && rawPaths.has(path)) {
+          vi.spyOn(handle, 'read');
+          handles.push(handle);
+          await handleGate;
+        }
+        return handle;
+      });
+      const restoring = makeStore().load(sessionsDir);
+      try {
+        await vi.waitFor(() => expect(handles).toHaveLength(lanes));
+        releaseHandles();
+        expect(await restoring).toEqual(imported.snapshot);
+        expect(handles).toHaveLength(sourceFiles.length);
+        const buffers = handles.flatMap((handle) =>
+          vi.mocked(handle.read).mock.calls.map(([buffer]) => buffer)
+        );
+        expect(new Set(buffers).size).toBe(lanes);
+        expect(handles.every(({ fd }) => fd === -1)).toBe(true);
+      } finally {
+        releaseHandles();
+        await restoring;
+        vi.mocked(open).mockImplementation(original.open);
+      }
     }
-  });
+  );
 
-  it('restores local originals with at most two concurrent parsing windows', async () => {
+  it('restores a large history with at most two concurrent parsing windows on a cache miss', async () => {
     const sourceFiles = await Promise.all(
       Array.from({ length: 5 }, async (_, index) => {
         const source = join(sessionsDir, `${index}.jsonl.zst`);
-        await writeFile(source, validSession(index + 1));
+        await writeFile(
+          source,
+          validSession(index + 1) + (index === 0 ? ' '.repeat(32 * 1024 * 1024) : '')
+        );
         return source;
       })
     );

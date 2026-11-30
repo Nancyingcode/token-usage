@@ -7,6 +7,9 @@ import { once } from 'node:events';
 import type { FileHandle } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
 
+// 小于 32 MiB 的历史直接分块校验，避免线程启动成本超过 SHA-256 计算时间。
+export const THREADED_HISTORY_MIN_BYTES = 33_554_432;
+
 interface OriginalHash {
   bytes: number;
   sha256: string;
