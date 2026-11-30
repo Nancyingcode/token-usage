@@ -210,6 +210,7 @@ const AppContent: React.FC<AppContentProps> = ({
         <CostOptimizationView
           model={costOptimizationModel ?? { kind: 'loading' }}
           period={period}
+          dateRange={periodDateRange}
           projectOptions={costProjectOptions}
           projectOptionsLoading={costProjectOptionsLoading}
           projectPath={costProjectPath}
@@ -357,6 +358,7 @@ const AppContent: React.FC<AppContentProps> = ({
             <LazyPageBoundary fallback={pageFallback}>
               <PerformanceView
                 summary={model.summary}
+                dateRange={periodDateRange}
                 pricing={pricing}
                 unknownModelPricing={unknownModelPricing}
               />

@@ -4,23 +4,28 @@
  * 展示近期用量趋势、缓存效率、会话峰值和成本等性能指标。
  */
 import React, { useMemo, useState } from 'react';
+import { CalendarDays } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ModelPricingEntry, UnknownModelPricing } from '../../shared/budgetTypes';
-import type { UsageSummary } from '../../shared/usageTypes';
+import type { UsageDateRange, UsageSummary } from '../../shared/usageTypes';
+import { ICON_SIZE_SMALL } from '../constants/ui';
+import { resolveRendererLocale } from '../i18n';
 import { buildCacheEfficiency } from '../utils/cacheEfficiency';
 import { buildCostEfficiency } from '../utils/costEfficiency';
 import { buildErrorRateDetail } from '../utils/errorRateDetail';
+import { createCalendarDateRangeFormatter } from '../utils/formatters';
 import { buildHourlyActivity } from '../utils/hourlyActivity';
 import AccessibleTabs, { getTabId, getTabPanelId } from './AccessibleTabs';
 import CacheEfficiencyCard from './CacheEfficiencyCard';
 import CostEfficiencyCard from './CostEfficiencyCard';
 import ErrorRateCard from './ErrorRateCard';
 import HourlyActivityChart from './HourlyActivityChart';
-import PageHeader from './PageHeader';
 import PerformanceSummary from './PerformanceSummary';
+import '../styles/performance.css';
 
 interface PerformanceViewProps {
   summary: UsageSummary;
+  dateRange?: UsageDateRange;
   pricing: ModelPricingEntry[];
   unknownModelPricing?: UnknownModelPricing;
 }
@@ -31,10 +36,14 @@ const PERFORMANCE_DETAIL_GROUP_ID = 'performance-detail';
 
 const PerformanceView: React.FC<PerformanceViewProps> = ({
   summary,
+  dateRange,
   pricing,
   unknownModelPricing,
 }) => {
-  const { t } = useTranslation('analytics');
+  const { t, i18n } = useTranslation('analytics');
+  const { t: tCommon } = useTranslation('common');
+  const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const formatRange = useMemo(() => createCalendarDateRangeFormatter(locale, 'compact'), [locale]);
   const [activeDetail, setActiveDetail] = useState<PerformanceDetailKey>('cache');
   const cacheEfficiency = useMemo(() => buildCacheEfficiency(summary), [summary]);
   const costEfficiency = useMemo(
@@ -69,15 +78,21 @@ const PerformanceView: React.FC<PerformanceViewProps> = ({
   };
 
   return (
-    <section className="page-stack">
-      <PageHeader title={t('performance.title')} description={t('performance.description')} />
+    <section className="aligned-workspace performance-workspace">
+      <header className="aligned-heading">
+        <h1>{t('performance.title')}</h1>
+        <span className="aligned-period">
+          <CalendarDays size={ICON_SIZE_SMALL} aria-hidden="true" />
+          {dateRange ? formatRange(dateRange) : tCommon('toolbar.total')}
+        </span>
+      </header>
       <PerformanceSummary
         cacheEfficiency={cacheEfficiency}
         costEfficiency={costEfficiency}
         hourlyActivity={hourlyActivity}
         errorRateDetail={errorRateDetail}
       />
-      <section className="performance-detail" aria-label={t('performance.detailLabel')}>
+      <section className="performance-detail panel" aria-label={t('performance.detailLabel')}>
         <AccessibleTabs
           groupId={PERFORMANCE_DETAIL_GROUP_ID}
           label={t('performance.detailTabsLabel')}
@@ -89,6 +104,7 @@ const PerformanceView: React.FC<PerformanceViewProps> = ({
           id={getTabPanelId(PERFORMANCE_DETAIL_GROUP_ID, activeDetail)}
           className="performance-detail-panel"
           role="tabpanel"
+          tabIndex={0}
           aria-labelledby={getTabId(PERFORMANCE_DETAIL_GROUP_ID, activeDetail)}
         >
           {renderActiveDetail()}

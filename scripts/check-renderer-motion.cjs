@@ -20,6 +20,7 @@ const SPACE = { key: ' ', code: 'Space', text: ' ', windowsVirtualKeyCode: 32 };
 const ESCAPE = { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 };
 const BACKSPACE = { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 };
 const DOWN = { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 };
+const RIGHT = { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 };
 const HOME = { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 };
 const END = { key: 'End', code: 'End', windowsVirtualKeyCode: 35 };
 const WEEK = '.period-toggle--overview button:nth-child(2)';
@@ -57,7 +58,13 @@ const withinTimeout = async (operation, description) => {
   }
 };
 
-const checkRendererMotion = async (browserWindow, directory, pressKey, saveScreenshot) => {
+const checkRendererMotion = async (
+  browserWindow,
+  directory,
+  pressKey,
+  saveScreenshot,
+  { workspacesOnly, checkTextContrast }
+) => {
   const { webContents } = browserWindow;
   const evaluate = (fn, ...args) =>
     withinTimeout(
@@ -165,6 +172,114 @@ const checkRendererMotion = async (browserWindow, directory, pressKey, saveScree
     await paint();
     await assertFocused(`${DATE_DIALOG} input`);
   };
+
+  if (workspacesOnly) {
+    const fitsCanvas = () =>
+      evaluate(() => {
+        const main = document.querySelector('main');
+        return (
+          main.scrollWidth <= main.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= window.innerWidth + 1
+        );
+      });
+    for (const [size, locale, theme] of [
+      [DEFAULT_SESSION_WINDOW, 'zh-CN', 'mint-light'],
+      [OVERVIEW_WINDOW, 'zh-CN', 'mint-light'],
+      [COMPACT_WINDOW, 'en', 'ocean-dark'],
+    ]) {
+      await openOverview(size, locale, theme, 'reduce', 'workspaces');
+      await navigate('sessions');
+      await waitFor('.sessions-heading h1');
+      const themeColors = await evaluate(() =>
+        [
+          ['.sidebar-brand strong', '.sidebar'],
+          ['.nav-item.active', '.nav-item.active'],
+          [
+            '.title-bar-toolbar .period-toggle button.active',
+            '.title-bar-toolbar .period-toggle button.active',
+          ],
+        ].map(([textSelector, backgroundSelector]) => [
+          getComputedStyle(document.querySelector(textSelector)).color,
+          getComputedStyle(document.querySelector(backgroundSelector)).backgroundColor,
+          textSelector,
+        ])
+      );
+      for (const [color, background, part] of themeColors) {
+        checkTextContrast(color, background, `${theme} ${part}`);
+      }
+      const sessionPeriod = await evaluate(
+        () => document.querySelector('.sessions-period').textContent
+      );
+      const headingPosition = () =>
+        evaluate(() => {
+          const title = document.querySelector('main h1');
+          return [title.getBoundingClientRect().left, getComputedStyle(title).fontSize];
+        });
+      const reference = await headingPosition();
+      for (const [view, ready, tabCount] of [
+        ['performance', '.performance-detail-panel', 4],
+        ['costOptimization', '.cost-optimization-results', 6],
+        ['budgets', '.budget-overview-workspace', 3],
+        ['settings', 'main input[type="radio"]:checked', 0],
+      ]) {
+        await navigate(view);
+        await waitFor(ready);
+        await waitFor('.aligned-heading h1');
+        await evaluate(() => document.querySelector('main').scrollTo(0, 0));
+        await paint();
+        const label = `${view}-${size[0]}-${locale}`;
+        assert.deepEqual(await headingPosition(), reference, `${label} heading alignment`);
+        if (view === 'performance' || view === 'costOptimization') {
+          assert.equal(
+            await evaluate(() => document.querySelector('.aligned-period').textContent),
+            sessionPeriod,
+            label
+          );
+        }
+        assert.ok(await fitsCanvas(), `${label} overflows horizontally`);
+        await saveScreenshot(label);
+        if (view === 'settings') {
+          const radio = 'main input[type="radio"]:checked';
+          const before = await evaluate(
+            (selector) => document.querySelector(selector).value,
+            radio
+          );
+          await focus(radio);
+          await key(RIGHT);
+          await waitForCondition(
+            'keyboard theme selection',
+            (selector, previous) => {
+              const selected = document.querySelector(selector);
+              return (
+                selected === document.activeElement &&
+                selected.value !== previous &&
+                document.documentElement.dataset.theme === selected.value
+              );
+            },
+            radio,
+            before
+          );
+        }
+        const tabIds = await evaluate(() =>
+          [...document.querySelectorAll('main [role="tablist"] > [role="tab"]')].map(
+            (tab) => tab.id
+          )
+        );
+        assert.equal(tabIds.length, tabCount, label);
+        if (tabIds.length) {
+          await focus(`#${tabIds[0]}`);
+          for (const id of tabIds.slice(1)) {
+            await key(RIGHT);
+            await waitFor(`[role="tabpanel"][aria-labelledby="${id}"]`);
+            await assertFocused(`#${id}`);
+            assert.ok(await fitsCanvas(), `${label} / ${id} overflows horizontally`);
+          }
+        }
+      }
+    }
+    webContents.debugger.detach();
+    return;
+  }
   const editDates = (valid) =>
     evaluate((isValid) => {
       const { today, yesterday } = window.motionFixture;
@@ -245,6 +360,11 @@ const checkRendererMotion = async (browserWindow, directory, pressKey, saveScree
   }
 
   await openOverview(OVERVIEW_WINDOW, 'en', 'mint-light', 'no-preference');
+  await waitForCondition('overview entrance animation', () =>
+    window.motionFixture.motionStarts.some(
+      (event) => event.name === 'view-enter' && event.target?.includes('page-stack--overview')
+    )
+  );
   const pageStarts = (await starts('view-enter')).filter((item) =>
     item.target?.includes('page-stack--overview')
   );

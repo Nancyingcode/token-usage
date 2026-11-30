@@ -11,6 +11,7 @@ const { checkRendererMotion } = require('./check-renderer-motion.cjs');
 
 const WORKSPACE = resolve(__dirname, '..');
 const checkMotion = process.argv.includes('--motion');
+const checkWorkspaces = process.argv.includes('--workspaces');
 const TEMP_PREFIX = 'token-usage-layout-';
 const MIN_PLOT_HEIGHT = 190;
 const COMPACT_PANEL_MAX_HEIGHT = 92;
@@ -484,8 +485,11 @@ const runElectron = async () => {
     await saveScreenshot(`${label}-activity`);
   };
   try {
-    if (checkMotion) {
-      await checkRendererMotion(window, directory, pressKey, saveScreenshot);
+    if (checkMotion || checkWorkspaces) {
+      await checkRendererMotion(window, directory, pressKey, saveScreenshot, {
+        workspacesOnly: checkWorkspaces,
+        checkTextContrast,
+      });
       return;
     }
     for (const fixture of CASES) {
@@ -608,7 +612,8 @@ const main = async () => {
     if (screenshots) {
       await mkdir(screenshots, { recursive: true });
     }
-    const fixtureName = checkMotion ? 'rendererMotionFixture.tsx' : 'compressedLayoutFixture.tsx';
+    const useAppFixture = checkMotion || checkWorkspaces;
+    const fixtureName = useAppFixture ? 'rendererMotionFixture.tsx' : 'compressedLayoutFixture.tsx';
     await require('esbuild').build({
       entryPoints: [join(WORKSPACE, 'tests/nodeHelpers', fixtureName)],
       tsconfig: join(WORKSPACE, 'tsconfig.web.json'),
@@ -629,13 +634,15 @@ const main = async () => {
       : '*,*::before,*::after {animation:none !important;transition:none !important;}';
     await writeFile(
       join(directory, 'index.html'),
-      `<!doctype html><html><head><meta charset="UTF-8"><style>${styles.join('\n')}\n${staticStyles}</style></head><body><div id="root"></div><script>window.addEventListener('error', (event) => console.error(event.message));</script><script src="fixture.js"></script></body></html>`
+      `<!doctype html><html><head><meta charset="UTF-8"><style>${styles.join('\n')}\n${staticStyles}</style>${useAppFixture ? '<link rel="stylesheet" href="fixture.css">' : ''}</head><body><div id="root"></div><script>window.addEventListener('error', (event) => console.error(event.message));</script><script src="fixture.js"></script></body></html>`
     );
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     await new Promise((resolveExit, rejectExit) => {
       const args = [__filename, '--electron', directory, screenshots];
-      if (checkMotion) {
+      if (checkWorkspaces) {
+        args.push('--workspaces');
+      } else if (checkMotion) {
         args.push('--motion');
       }
       const child = spawn(require('electron'), args, {

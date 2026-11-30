@@ -10,12 +10,20 @@ import { saveUsagePeriodPreference } from '../../src/renderer/utils/usagePeriodP
 import { evaluateBudgets } from '../../src/shared/budgetEvaluation';
 import type { BudgetPolicy, ModelPricingEntry } from '../../src/shared/budgetTypes';
 import { formatLocalDateKey } from '../../src/shared/calendarDate';
+import { evaluateCostOptimization } from '../../src/shared/costOptimizationEvaluation';
+import { rebuildCostOptimizationIndex } from '../../src/shared/costOptimizationIndex';
+import { DEFAULT_COST_OPTIMIZATION_SETTINGS } from '../../src/shared/costOptimizationValidation';
 import type {
   CostOptimizationQuery,
   CostOptimizationSnapshot,
 } from '../../src/shared/costOptimizationTypes';
 import { resolveRendererLocale } from '../../src/renderer/i18n';
-import { isThemeId } from '../../src/shared/theme';
+import {
+  getThemeColorScheme,
+  isThemeId,
+  resolveThemePreference,
+  type ThemePreference,
+} from '../../src/shared/theme';
 import { buildUsageSummary } from '../../src/shared/usageMath';
 import type { UsagePeriod, UsageScanResult, UsageSession } from '../../src/shared/usageTypes';
 import { createTestI18n } from '../helpers/renderWithI18n';
@@ -23,6 +31,7 @@ import { SNAPSHOT as COST_SNAPSHOT } from '../helpers/costOptimizationFixtures';
 
 const params = new URLSearchParams(window.location.search);
 const resultsScenario = params.get('scenario') === 'results';
+const workspaceScenario = params.get('scenario') === 'workspaces';
 const locale = resolveRendererLocale(params.get('locale') ?? undefined);
 const requestedTheme = params.get('theme');
 const theme = isThemeId(requestedTheme) ? requestedTheme : 'mint-light';
@@ -39,7 +48,8 @@ const dateBefore = (days: number): Date => {
   date.setDate(date.getDate() - days);
   return date;
 };
-const modelId = 'motion-test';
+const modelId = workspaceScenario ? 'gpt-1.0-fixture' : 'motion-test';
+const economyModelId = 'gpt-1.0-fixture-mini';
 const sessionsDir = 'C:\\synthetic-motion-fixture';
 const defaultProjectName = 'Synthetic project';
 const resultProjectNames = Array.from(
@@ -133,8 +143,49 @@ const makeOverviewSessions = (): UsageSession[] =>
       usageSlices: session.usageSlices.map((slice) => ({ ...slice, ...usage })),
     };
   });
-const sessions =
-  params.get('scenario') === 'overview-week'
+const makeWorkspaceSessions = (): UsageSession[] =>
+  Array.from({ length: 35 }, (_, day) => {
+    const totals = [2_600_000, 590_000, 1_240_000, 870_000, 930_000, 640_000, 770_000];
+    const total = totals[day % totals.length];
+    const session = makeSession(
+      `review-${day}`,
+      day,
+      total,
+      day % 3 ? 'token-usage' : 'comics-reader'
+    );
+    const time = dateBefore(day);
+    time.setHours(day === 0 ? 0 : day % 2 ? 10 : 15);
+    const occurredAt = time.toISOString();
+    const inputTokens = Math.round(total * 0.9);
+    const usage = {
+      inputTokens,
+      cachedInputTokens: Math.round(inputTokens * (0.78 - (day % 5) * 0.06)),
+      outputTokens: total - inputTokens,
+      reasoningOutputTokens: 0,
+    };
+    return {
+      ...session,
+      ...usage,
+      startedAt: occurredAt,
+      endedAt: occurredAt,
+      usageSlices: [
+        {
+          ...usage,
+          totalTokens: total,
+          occurredAt,
+          modelId: day === 5 ? 'fixture-preview' : modelId,
+        },
+      ],
+      turnOutcomes: Array.from({ length: 10 }, (_, turn) => ({
+        turnId: `${day}-${turn}`,
+        occurredAt,
+        status: day === 3 && turn === 0 ? 'failed' : 'completed',
+      })),
+    };
+  });
+const sessions = workspaceScenario
+  ? makeWorkspaceSessions()
+  : params.get('scenario') === 'overview-week'
     ? makeOverviewSessions()
     : resultsScenario
       ? resultSessions
@@ -159,15 +210,47 @@ const pricing: ModelPricingEntry[] = [
     sourceKind: 'built-in',
   },
 ];
+const workspacePolicies: BudgetPolicy[] = [
+  { ...policy, period: 'day', tokenLimit: 3_000_000 },
+  {
+    ...policy,
+    id: 'review-project',
+    period: 'week',
+    scope: 'project',
+    projectPath: projectPath('comics-reader'),
+    tokenLimit: 2_000_000,
+  },
+];
+const workspacePricing = [
+  ...pricing,
+  {
+    ...pricing[0],
+    modelId: economyModelId,
+    inputUsdPerMillion: 4,
+    cachedInputUsdPerMillion: 2,
+    outputUsdPerMillion: 8,
+  },
+];
 const budgetSnapshot = (policies: BudgetPolicy[]) =>
   evaluateBudgets({
     sessions,
     dataState: 'fresh',
     policies,
-    pricing,
+    pricing: workspaceScenario ? workspacePricing : pricing,
     thresholds: { warningPercent: 80, criticalPercent: 90 },
     now,
   });
+const workspaceIndex = workspaceScenario
+  ? rebuildCostOptimizationIndex(
+      sessionsDir,
+      sessions.map((session) => ({
+        session,
+        sourceFile: session.sourceFile,
+        fingerprint: session.sessionId,
+      })),
+      now
+    )
+  : undefined;
 
 let result = makeResult(sessions);
 let usageListener: ((next: UsageScanResult) => void) | undefined;
@@ -205,11 +288,25 @@ Object.defineProperty(window, 'codexUsage', {
       onUpdated: subscribeToNothing,
     },
     theme: {
-      get: async () => ({ preference: theme, resolvedTheme: theme }),
+      get: async () => ({
+        preference: workspaceScenario && theme === 'mint-light' ? 'system' : theme,
+        resolvedTheme: theme,
+      }),
+      set: async (preference: ThemePreference) => ({
+        preference,
+        resolvedTheme: resolveThemePreference(preference, getThemeColorScheme(theme) === 'dark'),
+      }),
+      onUpdated: subscribeToNothing,
+    },
+    dataPath: {
+      get: async () => ({ sessionsDir, defaultSessionsDir: sessionsDir, usingDefault: true }),
+    },
+    appUpdate: {
+      get: async () => ({ revision: 1, phase: 'up-to-date', currentVersion: '0.1.0' }),
       onUpdated: subscribeToNothing,
     },
     budgets: {
-      getSnapshot: async () => budgetSnapshot([policy]),
+      getSnapshot: async () => budgetSnapshot(workspaceScenario ? workspacePolicies : [policy]),
       onUpdated: subscribeToNothing,
       onNavigate: subscribeToNothing,
       deletePolicy: async () => {
@@ -219,6 +316,24 @@ Object.defineProperty(window, 'codexUsage', {
     },
     costOptimization: {
       getSnapshot: (query: CostOptimizationQuery): Promise<CostOptimizationSnapshot> => {
+        if (workspaceIndex) {
+          return Promise.resolve(
+            evaluateCostOptimization({
+              index: workspaceIndex,
+              query,
+              settings: {
+                ...DEFAULT_COST_OPTIMIZATION_SETTINGS,
+                candidateModelIds: [economyModelId],
+              },
+              pricing: workspacePricing,
+              budgets: budgetSnapshot(workspacePolicies).statuses,
+              now,
+              dataState: 'fresh',
+              warnings: [],
+              cacheStats: { upsertedSources: 0, removedSources: 0, reusedSources: sessions.length },
+            })
+          );
+        }
         if (!resultsScenario || !query.projectPath) {
           return Promise.resolve({ ...COST_SNAPSHOT, query });
         }
@@ -283,6 +398,8 @@ Object.defineProperty(window, 'motionFixture', {
       overview: i18n.t('navigation.overview'),
       sessions: i18n.t('navigation.sessions'),
       projects: i18n.t('navigation.tools'),
+      performance: i18n.t('navigation.performance'),
+      settings: i18n.t('navigation.wrapped'),
       budgets: i18n.t('navigation.budgets'),
       costOptimization: i18n.t('navigation.costOptimization'),
     },

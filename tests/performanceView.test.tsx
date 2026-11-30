@@ -73,13 +73,47 @@ describe('PerformanceView', () => {
     expect(markup).toContain('No assessable turn outcomes');
     expect(markup).not.toContain('0.00% (0/2)');
     expect(markup).toContain('Pricing incomplete');
-    expect(markup).toContain('class="page-header"');
-    expect(markup).toContain('class="page-stack"');
+    expect(markup).toContain('<h1>Performance</h1>');
+    expect(markup).toContain('>Total</span>');
     expect(markup).toContain('class="performance-summary"');
     expect(markup).toContain('performance-summary-card');
-    expect(markup).toContain('class="performance-detail"');
+    expect(markup).toContain('aria-label="Performance details"');
     expect(markup).toContain('id="performance-detail-tab-cache"');
     expect(markup).toContain('id="performance-detail-panel-cache"');
+  });
+
+  it('shows the selected calendar range beside the page title', () => {
+    const dateRange = { startDate: '2026-11-22', endDate: '2026-11-28' };
+    render(
+      <I18nextProvider i18n={createTestI18n('zh-CN')}>
+        <PerformanceView summary={buildUsageSummary([])} pricing={PRICING} dateRange={dateRange} />
+      </I18nextProvider>
+    );
+
+    const header = screen.getByRole('heading', { name: '性能', level: 1 }).closest('header');
+    expect(header?.textContent).toContain('11月22日 – 11月28日');
+    expect(header?.querySelector('button')).toBeNull();
+    expect(screen.getByRole('tabpanel').tabIndex).toBe(0);
+  });
+
+  it('keeps fractional error rates consistent with the assessable turn count', () => {
+    const occurredAt = '2026-11-28T08:00:00.000Z';
+    renderPerformanceView(
+      buildUsageSummary([
+        {
+          ...makeSession(0),
+          turnOutcomes: [
+            ...Array.from({ length: 76 }, () => ({ occurredAt, status: 'completed' as const })),
+            { occurredAt, status: 'failed' },
+          ],
+        },
+      ])
+    );
+
+    expect(screen.getByTestId('performance-summary-error-value').textContent).toBe('1.3%');
+    expect(screen.getByText('1 failed / 77 assessable turns')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Reliability' }));
+    expect(screen.getByTestId('error-rate-value').textContent).toBe('1.3%');
   });
 
   it('renders real completed, failed, and interrupted turn details', () => {
@@ -183,6 +217,8 @@ describe('PerformanceView', () => {
 
     expect(errorValue.textContent).toBe('0%');
     expect(errorCard?.classList.contains('is-danger')).toBe(false);
+    expect(errorCard?.textContent).toContain('0 failed / 1 assessable turn');
+    fireEvent.click(screen.getByRole('tab', { name: 'Reliability' }));
     expect(screen.getByText('No turn errors in the selected period')).toBeTruthy();
   });
 

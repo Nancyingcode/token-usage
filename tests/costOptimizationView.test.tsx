@@ -1,7 +1,8 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import CostOptimizationView from '../src/renderer/components/CostOptimizationView';
-import { SNAPSHOT } from './helpers/costOptimizationFixtures';
+import CostOptimizationOverview from '../src/renderer/components/CostOptimizationOverview';
+import { READY_FORECAST, SNAPSHOT } from './helpers/costOptimizationFixtures';
 import { renderWithI18n } from './helpers/renderWithI18n';
 
 describe('CostOptimizationView', () => {
@@ -27,9 +28,63 @@ describe('CostOptimizationView', () => {
     expect(markup).toContain('Pricing coverage');
     expect(markup).toContain('$48.20');
     expect(markup).toContain('Analysis settings');
-    expect(markup).toContain('class="page-header"');
+    expect(markup).toContain('<h1>Cost Optimization</h1>');
+    expect(markup).toContain('Jun 26 – Jul 25');
+    expect(markup).toContain('Local estimated cost');
     expect(markup).toContain('class="accessible-tabs"');
-    expect(markup).toContain('status-label');
+  });
+
+  it('shows the horizon estimate alongside cumulative lower and upper bounds', () => {
+    const forecast = {
+      ...READY_FORECAST,
+      projectedCostUsd: 7,
+      points: [
+        ...READY_FORECAST.points,
+        { date: '2026-07-27', predictedCostUsd: 5, lowerCostUsd: 2, upperCostUsd: 9 },
+      ],
+    };
+    const markup = renderWithI18n(
+      <CostOptimizationOverview snapshot={{ ...SNAPSHOT, forecast }} />
+    );
+
+    expect(markup).toContain('$63.70');
+    expect(markup).toContain('Next 30 days');
+    expect(markup).toContain('$7.00');
+    expect(markup).toContain('Lower $3.00, estimate $7.00, upper $12.00');
+    expect(markup).toContain('gpt-source → gpt-target');
+  });
+
+  it('explains missing prices without forecasting a safe budget or showing a zero estimate', () => {
+    const coverage = {
+      ...SNAPSHOT.coverage,
+      pricedTokens: 0,
+      exactPricedTokens: 0,
+      unpricedTokens: SNAPSHOT.coverage.totalTokens,
+      percentage: 0,
+      exactPercentage: 0,
+    };
+    const markup = renderWithI18n(
+      <CostOptimizationOverview
+        snapshot={{
+          ...SNAPSHOT,
+          coverage,
+          currentCostUsd: 0,
+          forecast: {
+            kind: 'pricing-incomplete',
+            actualHistoryDays: 60,
+            requiredHistoryDays: 7,
+            coverage,
+            budgetCrossings: [],
+          },
+        }}
+      />
+    );
+
+    expect(markup).toContain('Pricing required');
+    expect(markup).toContain('1,100,000');
+    expect(markup).not.toContain('$0.00');
+    expect(markup).not.toContain('Insufficient history');
+    expect(markup).not.toContain('No budget crossing reported');
   });
 
   it('renders loading and error states independently of usage content', () => {
