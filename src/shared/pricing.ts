@@ -39,6 +39,11 @@ export type UsagePricingResult =
 
 export type UsageCostBreakdown = ConditionalCostBreakdown;
 
+export const getPricingSignature = (
+  pricing: ModelPricingEntry[],
+  unknownModelPricing?: UnknownModelPricing
+): string => JSON.stringify([pricing, unknownModelPricing ?? null]);
+
 export const normalizeModelId = (modelId: string): string => {
   const trimmed = modelId.trim();
   // 常见模型名只含 ASCII，逐请求匹配可省去区域转换；自定义别名保留原有的英文大小写规则。

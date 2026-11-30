@@ -35,7 +35,7 @@ import {
   getCostOptimizationSettingsIssues,
 } from '../shared/costOptimizationValidation';
 import { getLatestModelSeriesIds } from '../shared/latestModelSeries';
-import { normalizeModelId } from '../shared/pricing';
+import { getPricingSignature, normalizeModelId } from '../shared/pricing';
 import { evaluateSessionDiagnosisDetail } from '../shared/sessionDiagnosisEvaluation';
 import type { CostOptimizationCacheStore } from './costOptimizationCacheStore';
 import type { CostOptimizationConfigStore } from './costOptimizationConfigStore';
@@ -94,11 +94,6 @@ const cloneDefaultSettings = (): CostOptimizationSettings =>
 
 const getQueryKey = (query: CostOptimizationQuery): string =>
   JSON.stringify([query.period, query.projectPath ?? null]);
-
-const getPricingSignature = (
-  pricing: ModelPricingEntry[],
-  unknownModelPricing?: UnknownModelPricing
-): string => JSON.stringify([pricing, unknownModelPricing ?? null]);
 
 const getBudgetSignature = (snapshot: BudgetSnapshot): string => JSON.stringify(snapshot.statuses);
 
