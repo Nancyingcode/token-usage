@@ -51,6 +51,7 @@ import {
   USAGE_DATA_PATH_SELECT_CHANNEL,
   USAGE_DATA_PATH_UPDATE_CHANNEL,
   USAGE_SCAN_CHANNEL,
+  USAGE_START_UPDATES_CHANNEL,
   USAGE_UPDATED_CHANNEL,
   WINDOW_CLOSE_CHANNEL,
   WINDOW_GET_STATE_CHANNEL,
@@ -179,6 +180,7 @@ contextBridge.exposeInMainWorld('codexUsage', {
       subscribe(PRICING_UPDATED_CHANNEL, listener),
   },
   getInitialUsage: (): Promise<UsageScanResult> => ipcRenderer.invoke(USAGE_GET_INITIAL_CHANNEL),
+  startUsageUpdates: (): Promise<void> => ipcRenderer.invoke(USAGE_START_UPDATES_CHANNEL),
   scan: (): Promise<UsageScanResult> => ipcRenderer.invoke(USAGE_SCAN_CHANNEL),
   onUsageUpdated: (listener: (result: UsageScanResult) => void): (() => void) =>
     subscribe(USAGE_UPDATED_CHANNEL, listener),

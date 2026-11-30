@@ -15,6 +15,7 @@ import type { UsageSourceChange } from '../shared/costOptimizationTypes';
 import { isRecord } from '../shared/runtimeTypes';
 import type { UsageSession } from '../shared/usageTypes';
 import { parseSessionJsonlAsync } from './sessionParser';
+import { createLocalOriginalHasher, type OriginalHasher } from './originalHasher';
 import { createUsageScanCacheStore, USAGE_SCAN_CACHE_SCHEMA_VERSION } from './usageScanCacheStore';
 import {
   assertManagedPath,
@@ -67,6 +68,7 @@ export interface CompressedSessionStoreDependencies {
   now?: () => number;
   replaceManifest?: (temporaryFile: string, targetFile: string) => Promise<void>;
   parseSession?: (sourceFile: string, content: string) => Promise<UsageSession>;
+  createOriginalHasher?: (bufferBytes: number, historyBytes: number) => OriginalHasher;
 }
 
 export interface CompressedSessionStore {
@@ -144,25 +146,16 @@ const getContentHash = (content: Buffer): string =>
 const verifyCachedOriginal = async (
   rawPath: string,
   entry: ImportedFileEntry,
-  buffer: Buffer
+  hasher: OriginalHasher
 ): Promise<void> => {
-  const hash = createHash('sha256');
-  let bytes = 0;
   const file = await open(rawPath, 'r');
   try {
-    while (true) {
-      const { bytesRead } = await file.read(buffer, 0, buffer.length, null);
-      if (bytesRead === 0) {
-        break;
-      }
-      bytes += bytesRead;
-      hash.update(buffer.subarray(0, bytesRead));
+    const { bytes, sha256 } = await hasher.hash(file);
+    if (bytes !== entry.size || sha256 !== entry.contentSha256) {
+      throw new Error(`Imported session integrity check failed: ${entry.sourceFile}`);
     }
   } finally {
     await file.close();
-  }
-  if (bytes !== entry.size || hash.digest('hex') !== entry.contentSha256) {
-    throw new Error(`Imported session integrity check failed: ${entry.sourceFile}`);
   }
 };
 
@@ -256,10 +249,12 @@ export const createCompressedSessionStore = (
     const sources: UsageSourceChange[] = [];
     let cacheNeedsRebuild = false;
     const entries = Object.values(manifest.entries);
+    const historyBytes = entries.reduce((total, entry) => total + entry.size, 0);
+    const createHasher = dependencies.createOriginalHasher ?? createLocalOriginalHasher;
     let nextEntryIndex = 0;
     const readEntry = async (
       entry: ImportedFileEntry,
-      verificationBuffer: Buffer
+      getHasher: () => OriginalHasher
     ): Promise<void> => {
       const rawPath = join(rootDirectory, entry.localRelativePath);
       await assertManagedPath(storageDir, rawPath);
@@ -269,7 +264,7 @@ export const createCompressedSessionStore = (
           : undefined;
       let session: UsageSession;
       if (cached?.fingerprint === entry.contentSha256) {
-        await verifyCachedOriginal(rawPath, entry, verificationBuffer);
+        await verifyCachedOriginal(rawPath, entry, getHasher());
         session = cached.session;
       } else {
         const content = await readFile(rawPath);
@@ -282,11 +277,17 @@ export const createCompressedSessionStore = (
       sources.push({ sourceFile: entry.sourceFile, fingerprint: entry.contentSha256, session });
     };
     const worker = async (): Promise<void> => {
-      const verificationBuffer = Buffer.allocUnsafe(LOCAL_VERIFICATION_BUFFER_BYTES);
-      while (nextEntryIndex < entries.length) {
-        const index = nextEntryIndex;
-        nextEntryIndex += 1;
-        await readEntry(entries[index], verificationBuffer);
+      let hasher: OriginalHasher | undefined;
+      const getHasher = (): OriginalHasher =>
+        (hasher ??= createHasher(LOCAL_VERIFICATION_BUFFER_BYTES, historyBytes));
+      try {
+        while (nextEntryIndex < entries.length) {
+          const index = nextEntryIndex;
+          nextEntryIndex += 1;
+          await readEntry(entries[index], getHasher);
+        }
+      } finally {
+        await hasher?.close?.();
       }
     };
     const workers = await Promise.allSettled(

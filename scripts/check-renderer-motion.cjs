@@ -430,6 +430,15 @@ const checkRendererMotion = async (
   assert.equal(pageStarts.length, 1, 'Overview should enter as a single surface');
   assert.equal(pageStarts[0].duration, '0.18s');
   assert.equal(pageStarts[0].delay, '0s');
+  assert.equal(
+    await evaluate(() => {
+      const overview = document.querySelector('.page-stack--overview');
+      const entrance = overview.getAnimations().find((item) => item.animationName === 'view-enter');
+      return entrance?.effect.getKeyframes()[0].opacity;
+    }),
+    '0',
+    'Overview content should fade in from transparent'
+  );
   assert.equal((await starts('trend-range-enter')).length, 0);
   assert.equal((await starts('data-value-enter')).length, 0);
 

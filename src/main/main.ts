@@ -29,6 +29,8 @@ import { createBudgetStore } from './budgetStore';
 import { getDefaultCodexSessionsDir, getSessionIndexPathForSessionsDir } from './codexPaths';
 import { registerCompressedDataIpc } from './compressedDataIpc';
 import { createCompressedSessionStore } from './compressedSessionStore';
+import { createLocalOriginalHasher, createThreadedOriginalHasher } from './originalHasher';
+import originalHashWorkerSource from './originalHashWorker.mjs?raw';
 import { createCompressedUsageService } from './compressedUsageService';
 import { createCostOptimizationCacheStore } from './costOptimizationCacheStore';
 import { createCostOptimizationConfigStore } from './costOptimizationConfigStore';
@@ -73,6 +75,12 @@ const THEME_PREFERENCES_FILENAME = 'theme-preferences.json';
 const USAGE_DATA_PATH_FILENAME = 'usage-data-path.json';
 const USAGE_SCAN_CACHE_FILENAME = 'usage-scan-cache.json';
 const IMPORTED_SESSIONS_DIRECTORY = 'imported-sessions';
+// 小于 32 MiB 的历史直接分块校验，避免线程启动成本超过 SHA-256 计算时间。
+const THREADED_HISTORY_MIN_BYTES = 33_554_432;
+// 随主进程打包固定的模块源码，发行版从 ASAR 启动时也能创建 Node 校验线程。
+const ORIGINAL_HASH_WORKER_URL = new URL(
+  `data:text/javascript,${encodeURIComponent(originalHashWorkerSource)}`
+);
 const PRICING_CACHE_FILENAME = 'pricing-cache-v3.json';
 const LEGACY_PRICING_CACHE_FILENAME = 'pricing-cache.json';
 
@@ -193,6 +201,10 @@ const initializeApplication = async (): Promise<void> => {
     initialSessionsDir,
     store: createCompressedSessionStore({
       storageDir: join(userDataPath, IMPORTED_SESSIONS_DIRECTORY),
+      createOriginalHasher: (bufferBytes, historyBytes) =>
+        historyBytes >= THREADED_HISTORY_MIN_BYTES
+          ? createThreadedOriginalHasher(ORIGINAL_HASH_WORKER_URL, bufferBytes)
+          : createLocalOriginalHasher(bufferBytes),
     }),
     scanCycle: (sessionsDir) =>
       scanner.scanCycle({

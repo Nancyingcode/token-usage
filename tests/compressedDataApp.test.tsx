@@ -67,7 +67,7 @@ describe('compressed data in the application shell', () => {
     Object.defineProperty(window, 'codexUsage', {
       configurable: true,
       value: {
-        getInitialUsage: vi.fn(async () => EMPTY_RESULT),
+        startUsageUpdates: async () => usageListener?.(EMPTY_RESULT),
         onUsageUpdated: (listener: (result: UsageScanResult) => void) => {
           usageListener = listener;
           return vi.fn();

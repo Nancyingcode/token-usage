@@ -3,7 +3,8 @@
  * @description
  * 通过预加载层订阅预算快照并封装预算写操作，统一维护加载和错误状态。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { getPricingSignature } from '../../shared/pricing';
 import type {
   BudgetPolicyInput,
   BudgetSnapshot,
@@ -32,8 +33,30 @@ export interface UseBudgetSnapshotResult {
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+const receiveSnapshot = (
+  previous: BudgetSnapshot | null,
+  next: BudgetSnapshot
+): BudgetSnapshot | null => {
+  if (!previous || previous === next) {
+    return next;
+  }
+  // IPC 会复制未变的价格。保留其引用，避免仅更新预算状态时重算概览中每条用量的费用。
+  const samePrices =
+    getPricingSignature(previous.pricing, previous.unknownModelPricing) ===
+    getPricingSignature(next.pricing, next.unknownModelPricing);
+  return samePrices
+    ? {
+        ...next,
+        pricing: previous.pricing,
+        ...(previous.unknownModelPricing
+          ? { unknownModelPricing: previous.unknownModelPricing }
+          : {}),
+      }
+    : next;
+};
+
 export const useBudgetSnapshot = (): UseBudgetSnapshotResult => {
-  const [snapshot, setSnapshot] = useState<BudgetSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useReducer(receiveSnapshot, null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 

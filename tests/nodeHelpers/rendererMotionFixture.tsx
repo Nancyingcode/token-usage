@@ -269,7 +269,7 @@ const findCostRequest = (name: string, period: UsagePeriod) =>
 
 Object.defineProperty(window, 'codexUsage', {
   value: {
-    getInitialUsage: async () => result,
+    startUsageUpdates: async () => usageListener?.(result),
     scan: async () => result,
     onUsageUpdated: (listener: (next: UsageScanResult) => void) => {
       usageListener = listener;

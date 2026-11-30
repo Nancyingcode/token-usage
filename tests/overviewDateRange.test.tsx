@@ -91,9 +91,14 @@ afterEach(() => {
 
 const mountApp = (
   result = makeResult(),
-  options: { initialRequest?: () => Promise<UsageScanResult>; strictMode?: boolean } = {}
+  options: { initialRequest?: () => Promise<void>; strictMode?: boolean } = {}
 ) => {
-  const getInitialUsage = vi.fn(options.initialRequest ?? (async () => result));
+  const startUsageUpdates = vi.fn(
+    options.initialRequest ??
+      (async () => {
+        onUsageUpdated.mock.lastCall?.[0](result);
+      })
+  );
   const scan = vi.fn(async () => result);
   const unsubscribe = () => vi.fn();
   const onUsageUpdated =
@@ -101,7 +106,7 @@ const mountApp = (
   Object.defineProperty(window, 'codexUsage', {
     configurable: true,
     value: {
-      getInitialUsage,
+      startUsageUpdates,
       scan,
       onUsageUpdated,
       budgets: { onNavigate: unsubscribe },
@@ -124,7 +129,7 @@ const mountApp = (
       </I18nextProvider>,
       { reactStrictMode: options.strictMode }
     );
-  return { ...renderApp(), renderApp, getInitialUsage, scan, onUsageUpdated };
+  return { ...renderApp(), renderApp, startUsageUpdates, scan, onUsageUpdated };
 };
 
 const periodButton = (name: string) =>
@@ -168,7 +173,7 @@ describe('overview startup in StrictMode', () => {
 
   it('restores the display unit across app mounts and switches without rescanning', async () => {
     const result = makeResult([makeSession('large', 26, 1_234_567)]);
-    const { container, getInitialUsage, scan, unmount, renderApp } = mountApp(result);
+    const { container, startUsageUpdates, scan, unmount, renderApp } = mountApp(result);
     await screen.findByRole('heading', { name: 'Overview' });
     const chart = container.querySelector('.chart-panel');
     expect(totalTokens()).toBe('1,234,567');
@@ -176,7 +181,7 @@ describe('overview startup in StrictMode', () => {
     fireEvent.click(screen.getByRole('option', { name: /international/i }));
     expect(totalTokens()).toBe('1.23M');
     expect(container.querySelector('.chart-panel')).toBe(chart);
-    expect(getInitialUsage).toHaveBeenCalledOnce();
+    expect(startUsageUpdates).toHaveBeenCalledOnce();
     expect(scan).not.toHaveBeenCalled();
     unmount();
     renderApp();
@@ -186,15 +191,17 @@ describe('overview startup in StrictMode', () => {
 
   it('requests usage once per mount and permits manual refresh after an initial error', async () => {
     const initialRequest = vi
-      .fn<() => Promise<UsageScanResult>>()
+      .fn<() => Promise<void>>()
       .mockRejectedValueOnce(new Error('Initial scan failed'))
-      .mockResolvedValue(makeResult());
-    const { unmount, renderApp, getInitialUsage, scan } = mountApp(makeResult(), {
+      .mockImplementation(async () => {
+        onUsageUpdated.mock.lastCall?.[0](makeResult());
+      });
+    const { unmount, renderApp, startUsageUpdates, scan, onUsageUpdated } = mountApp(makeResult(), {
       initialRequest,
       strictMode: true,
     });
     await screen.findByText('Initial scan failed');
-    expect(getInitialUsage).toHaveBeenCalledOnce();
+    expect(startUsageUpdates).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh real-time data' }));
     await screen.findByRole('heading', { name: 'Overview' });
     expect(totalTokens()).toBe('500');
@@ -202,7 +209,18 @@ describe('overview startup in StrictMode', () => {
     unmount();
     renderApp();
     await screen.findByRole('heading', { name: 'Overview' });
-    expect(getInitialUsage).toHaveBeenCalledTimes(2);
+    expect(startUsageUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the skeleton until the first snapshot even when activation has already succeeded', async () => {
+    const { container, startUsageUpdates, onUsageUpdated } = mountApp(makeResult(), {
+      initialRequest: async () => undefined,
+    });
+    await waitFor(() => expect(startUsageUpdates).toHaveBeenCalledOnce());
+    expect(container.querySelector('.loading-skeleton')).toBeTruthy();
+    act(() => onUsageUpdated.mock.lastCall?.[0](makeResult()));
+    await screen.findByRole('heading', { name: 'Overview' });
+    expect(totalTokens()).toBe('500');
   });
 
   it.each(['success', 'failure'])(
@@ -212,15 +230,14 @@ describe('overview startup in StrictMode', () => {
       const pending = new Promise<void>((resolve) => {
         finishInitial = resolve;
       });
-      const { getInitialUsage, onUsageUpdated } = mountApp(makeResult(), {
+      const { startUsageUpdates, onUsageUpdated } = mountApp(makeResult(), {
         strictMode: true,
         initialRequest: async () => {
           await pending;
           if (outcome === 'failure') throw new Error('Outdated failure');
-          return makeResult();
         },
       });
-      await waitFor(() => expect(getInitialUsage).toHaveBeenCalled());
+      await waitFor(() => expect(startUsageUpdates).toHaveBeenCalled());
       const [discarded, current] = onUsageUpdated.mock.calls;
       const newer = makeResult([makeSession('live', 26, 900)]);
       act(() => current[0](newer));
@@ -236,7 +253,7 @@ describe('overview startup in StrictMode', () => {
 
 describe('custom date range in the overview', () => {
   it('prefills, validates and applies from the existing scan, then discards edits on cancel or Esc', async () => {
-    const { getInitialUsage, scan } = mountApp();
+    const { startUsageUpdates, scan } = mountApp();
     await screen.findByRole('heading', { name: 'Overview' });
 
     const { start, end, apply } = openDialog();
@@ -262,7 +279,7 @@ describe('custom date range in the overview', () => {
     expect(periodButton('Custom').getAttribute('aria-pressed')).toBe('true');
     expect(periodButton('Month').getAttribute('aria-pressed')).toBe('false');
     expect(totalTokens()).toBe('100');
-    expect(getInitialUsage).toHaveBeenCalledOnce();
+    expect(startUsageUpdates).toHaveBeenCalledOnce();
     expect(scan).not.toHaveBeenCalled();
 
     const edit = openDialog();

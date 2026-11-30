@@ -5,6 +5,7 @@
  */
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import type { UsageChangeSet, UsageSourceChange } from '../shared/costOptimizationTypes';
 import { isRecord } from '../shared/runtimeTypes';
 import getSessionId from '../shared/sessionId';
@@ -138,7 +139,11 @@ export const createUsageScanner = (
     const snapshot = getPersistedCache(sessionsDir);
     cacheDirty = false;
     cacheWriteQueue = cacheWriteQueue
-      .then(() => cacheStore.save(snapshot))
+      .then(async () => {
+        // 先交付本轮用量。save 在首次 I/O 前会同步校验和序列化全库，微任务不足以让出主进程。
+        await yieldToEventLoop();
+        await cacheStore.save(snapshot);
+      })
       .catch((error: unknown) => {
         cacheDirty = true;
         try {
@@ -153,15 +158,15 @@ export const createUsageScanner = (
     const sessionsDir = options.sessionsDir ?? getDefaultCodexSessionsDir();
     const sessionIndexPath =
       options.sessionIndexPath ?? getSessionIndexPathForSessionsDir(sessionsDir);
-    await hydrateCache(sessionsDir);
+    const [discovery, threadNameResult] = await Promise.all([
+      findJsonlFiles(sessionsDir),
+      loadThreadNames(sessionIndexPath, readFile),
+      hydrateCache(sessionsDir),
+    ]);
     const previousCachedPaths = new Set(cache.keys());
     // 失败轮不得提前推进缓存，否则恢复后会漏发其他已读取来源的费用变更。
     const nextCache = new Map(cache);
     let nextCacheDirty = cacheDirty;
-    const [discovery, threadNameResult] = await Promise.all([
-      findJsonlFiles(sessionsDir),
-      loadThreadNames(sessionIndexPath, readFile),
-    ]);
     const discoveredPaths = new Set(discovery.files);
     const removedSourceFiles = new Set(
       [...previousCachedPaths].filter((path) => !discoveredPaths.has(path))

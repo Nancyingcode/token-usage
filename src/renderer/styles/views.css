@@ -59,13 +59,9 @@ code {
   animation: view-enter var(--duration-standard) var(--ease-motion-enter) both;
 }
 
-.view-transition > .page-stack--overview {
-  --view-enter-opacity: 0.9;
-}
-
 @keyframes view-enter {
   from {
-    opacity: var(--view-enter-opacity, 0);
+    opacity: 0;
     transform: translateY(var(--motion-distance-small));
   }
 }

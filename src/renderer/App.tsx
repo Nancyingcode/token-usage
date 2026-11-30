@@ -167,27 +167,16 @@ const AppShell: React.FC = () => {
     costOptimizationState.snapshot ?? undefined
   );
 
-  const loadUsage = useCallback(
-    async (request: () => Promise<UsageScanResult>, isCurrent: () => boolean = () => true) => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const nextResult = await request();
-        if (!isCurrent()) return;
-        setResult(nextResult);
-      } catch (scanError) {
-        if (!isCurrent()) return;
-        setError(scanError instanceof Error ? scanError.message : String(scanError));
-      }
-      setLoading(false);
-    },
-    []
-  );
-  const refresh = useCallback(
-    async (): Promise<void> => loadUsage(window.codexUsage.scan),
-    [loadUsage]
-  );
+  const refresh = useCallback(async (): Promise<void> => {
+    setLoading(true);
+    setError(null);
+    try {
+      setResult(await window.codexUsage.scan());
+    } catch (scanError) {
+      setError(scanError instanceof Error ? scanError.message : String(scanError));
+    }
+    setLoading(false);
+  }, []);
   const clearFocusedPolicy = useCallback(() => setFocusedPolicyId(null), []);
   const applyDataPathUpdate = useCallback((update: UsageDataPathUpdateResult): void => {
     setDataPathSettings(update.settings);
@@ -262,13 +251,18 @@ const AppShell: React.FC = () => {
 
     // 等挂载副作用重放结束再发起 IPC；期间收到的用量广播已包含完整快照。
     queueMicrotask(() => {
-      if (needsInitialUsage()) void loadUsage(window.codexUsage.getInitialUsage, needsInitialUsage);
+      if (!needsInitialUsage()) return;
+      void window.codexUsage.startUsageUpdates().catch((scanError: unknown) => {
+        if (!needsInitialUsage()) return;
+        setError(scanError instanceof Error ? scanError.message : String(scanError));
+        setLoading(false);
+      });
     });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [loadUsage]);
+  }, []);
 
   useEffect(() => {
     if (!needsUsageDataPath(activeView) || dataPathSettings) {
