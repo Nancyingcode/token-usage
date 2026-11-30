@@ -585,6 +585,7 @@ export const zhCN = {
     },
     alerts: {
       label: '预算提醒',
+      none: '暂无待处理提醒',
       dismiss: '关闭提醒',
       reached: '{{metric}} 预算已达到 {{thresholdPercent}}%。',
       metric: {
@@ -593,7 +594,7 @@ export const zhCN = {
       },
       periodBudget: '{{period}}预算',
       unpricedModels: '未计价模型',
-      unpricedTokens: '{{model}}（{{tokens}} 个 Token）',
+      unpricedTokens: '{{model}} · {{tokens}} 个 Token',
       addPrice: '添加价格',
     },
     filter: {

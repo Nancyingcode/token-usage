@@ -595,6 +595,7 @@ export const en = {
     },
     alerts: {
       label: 'Budget alerts',
+      none: 'No pending alerts',
       dismiss: 'Dismiss alert',
       reached: '{{metric}} budget reached {{thresholdPercent}}%.',
       metric: {
@@ -603,7 +604,7 @@ export const en = {
       },
       periodBudget: '{{period}} budget',
       unpricedModels: 'Unpriced models',
-      unpricedTokens: '{{model}} ({{tokens}} tokens)',
+      unpricedTokens: '{{model}} · {{tokens}} tokens',
       addPrice: 'Add price',
     },
     filter: {

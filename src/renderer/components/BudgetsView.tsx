@@ -5,10 +5,10 @@
  * 预算数据与写操作由外部内容模型提供，标签选择由应用顶层导航控制。
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Plus, Settings2 } from 'lucide-react';
+import { AlertCircle, Plus, Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { BudgetPolicy, BudgetSnapshot, BudgetThresholds } from '../../shared/budgetTypes';
-import { ICON_SIZE_LARGE, ICON_SIZE_SMALL } from '../constants/ui';
+import { ICON_SIZE_LARGE, ICON_SIZE_MEDIUM } from '../constants/ui';
 import type { BudgetActions } from '../hooks/useBudgetSnapshot';
 import { buildBudgetModelOptions } from '../utils/budgetModelOptions';
 import { buildBudgetViewModel, type BudgetFilters } from '../utils/budgetViewModel';
@@ -20,10 +20,10 @@ import BudgetSummary from './BudgetSummary';
 import ConfirmDialog from './ConfirmDialog';
 import LoadingSkeleton from './LoadingSkeleton';
 import ModelPricingView from './ModelPricingView';
-import PageHeader from './PageHeader';
 import SelectMenu, { type SelectMenuOption } from './SelectMenu';
 import StatusBanner from './StatusBanner';
 import ToastNotice from './ToastNotice';
+import '../styles/budgets.css';
 
 export type BudgetTab = 'overview' | 'policies' | 'pricing';
 
@@ -78,42 +78,40 @@ const BudgetWorkspaceHeader: React.FC<BudgetWorkspaceHeaderProps> = ({
 }) => {
   const { t } = useTranslation('budgets');
   const thresholdSummary = thresholds ? (
-    <div className="budget-thresholds" aria-label={t('page.alertThresholds')}>
+    <p className="budget-threshold-line">
+      <span>{t('page.alertThresholds')}</span>
       <span>{t('page.warningThreshold', { percent: thresholds.warningPercent })}</span>
+      <span aria-hidden="true">·</span>
       <span>{t('page.criticalThreshold', { percent: thresholds.criticalPercent })}</span>
-    </div>
+    </p>
   ) : null;
-  const actions = (
-    <div className="budget-workspace-toolbar">
-      {thresholdSummary}
-      <button
-        type="button"
-        className="secondary-button icon-command"
-        onClick={onOpenSettings}
-        disabled={disabled}
-      >
-        <Settings2 size={ICON_SIZE_SMALL} />
-        {t('page.settings')}
-      </button>
-      <button
-        type="button"
-        className="primary-button icon-command"
-        onClick={onAddBudget}
-        disabled={disabled}
-      >
-        <Plus size={ICON_SIZE_SMALL} />
-        {t('page.addBudget')}
-      </button>
-    </div>
-  );
-
   return (
-    <PageHeader
-      eyebrow={t('page.eyebrow')}
-      title={t('page.title')}
-      description={t('page.description')}
-      actions={actions}
-    />
+    <header className="aligned-heading budget-heading">
+      <div>
+        <h1>{t('page.title')}</h1>
+        {thresholdSummary}
+      </div>
+      <div className="budget-heading-buttons">
+        <button
+          type="button"
+          className="secondary-button icon-command"
+          onClick={onOpenSettings}
+          disabled={disabled}
+        >
+          <Settings size={ICON_SIZE_MEDIUM} aria-hidden="true" />
+          {t('page.settings')}
+        </button>
+        <button
+          type="button"
+          className="primary-button icon-command"
+          onClick={onAddBudget}
+          disabled={disabled}
+        >
+          <Plus size={ICON_SIZE_MEDIUM} aria-hidden="true" />
+          {t('page.addBudget')}
+        </button>
+      </div>
+    </header>
   );
 };
 
@@ -217,6 +215,7 @@ const ReadyBudgetWorkspace: React.FC<ReadyBudgetWorkspaceProps> = ({
       <BudgetSummary summary={viewModel.summary} policyCount={snapshot.statuses.length} />
       <BudgetAlertBanner
         alerts={visibleAlerts}
+        statuses={snapshot.statuses}
         unpricedModels={snapshot.unpricedModels}
         onDismiss={handleDismissAlert}
         onAddPrice={handleAddPrice}
@@ -362,7 +361,7 @@ const BudgetsView: React.FC<BudgetsViewProps> = ({
 
   if (model.kind === 'loading') {
     return (
-      <section className="budgets-page budget-workspace">
+      <section className="budgets-page budget-workspace aligned-workspace">
         <BudgetWorkspaceHeader disabled />
         <LoadingSkeleton label={t('state.loadingTitle')} />
       </section>
@@ -373,9 +372,9 @@ const BudgetsView: React.FC<BudgetsViewProps> = ({
     const message = model.kind === 'error' ? model.message : t('state.actionsUnavailable');
 
     return (
-      <section className="budgets-page budget-workspace">
+      <section className="budgets-page budget-workspace aligned-workspace">
         <BudgetWorkspaceHeader disabled />
-        <section className="state-panel">
+        <section className="state-panel" role="alert">
           <AlertCircle size={ICON_SIZE_LARGE} />
           <div>
             <h2>{t('state.unavailable')}</h2>
@@ -387,7 +386,7 @@ const BudgetsView: React.FC<BudgetsViewProps> = ({
   }
 
   return (
-    <section className="budgets-page budget-workspace">
+    <section className="budgets-page budget-workspace aligned-workspace">
       <ReadyBudgetWorkspace
         snapshot={model.snapshot}
         actions={actions}

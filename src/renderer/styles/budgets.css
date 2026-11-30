@@ -1,0 +1,218 @@
+.budget-workspace .budget-heading {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.budget-heading-buttons,
+.budget-threshold-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.budget-heading-buttons {
+  gap: var(--space-3);
+}
+
+.budget-heading-buttons button {
+  min-height: var(--control-height-default);
+  padding-inline: var(--space-4);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.budget-threshold-line {
+  margin: var(--space-2) 0 0;
+  color: var(--usage-text-secondary);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-threshold-line > :first-child {
+  margin-inline-end: var(--space-1);
+}
+
+.budget-workspace > .accessible-tabs {
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.budget-workspace > .accessible-tabs .accessible-tab {
+  min-height: var(--control-height-default);
+  padding-inline: var(--space-4);
+  color: var(--usage-text-secondary);
+  font-size: 0.9375rem;
+}
+
+.budget-workspace > .accessible-tabs .accessible-tab.active {
+  color: var(--color-text);
+  background: transparent;
+  border-bottom-color: var(--color-brand-700);
+}
+
+.budget-workspace > .accessible-tabs .accessible-tab::after {
+  display: none;
+}
+
+.budget-workspace > .accessible-tabs .accessible-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.budget-workspace > [role='tabpanel'] {
+  min-width: 0;
+}
+
+.budget-metrics {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.budget-metric {
+  min-height: 6.875rem;
+  padding: var(--space-4);
+  display: grid;
+  align-content: space-between;
+  gap: var(--space-3);
+}
+
+.budget-metric dt {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-text);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.budget-metric svg {
+  flex: none;
+  color: var(--usage-text-secondary);
+}
+
+.budget-metric .warning {
+  color: var(--color-warning-accent);
+}
+
+.budget-metric .danger {
+  color: var(--color-danger-accent);
+}
+
+.budget-metric dd {
+  margin: 0;
+  color: var(--color-text);
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.budget-notices {
+  min-width: 0;
+  padding: var(--space-4) var(--space-4) var(--space-1);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.budget-notices h2 {
+  margin: 0;
+  padding-bottom: var(--space-3);
+  color: var(--color-text);
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.budget-notices ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.budget-notice,
+.budget-notices p {
+  border-top: 1px solid var(--color-border);
+}
+
+.budget-notices p {
+  margin: 0;
+  padding-block: var(--space-4);
+  color: var(--usage-text-secondary);
+}
+
+.budget-notice {
+  min-height: 4.625rem;
+  padding-block: var(--space-3);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.budget-notice-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+}
+
+.budget-notice-icon.warning {
+  background: var(--color-warning-surface);
+  color: var(--color-warning-accent);
+}
+
+.budget-notice-icon.danger {
+  background: var(--color-danger-surface);
+  color: var(--color-danger-accent);
+}
+
+.budget-notice-icon.neutral {
+  background: var(--color-brand-surface);
+  color: var(--usage-text-secondary);
+}
+
+.budget-notice-copy {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.budget-notice-copy strong {
+  color: var(--color-text);
+  font-size: 1.0625rem;
+}
+
+.budget-notice-copy span {
+  color: var(--usage-text-secondary);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-notice button {
+  color: var(--color-text);
+}
+
+@media (max-width: 850px) {
+  .budget-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .budget-notice {
+    gap: var(--space-2);
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .budget-notice button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

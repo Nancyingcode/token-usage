@@ -3,7 +3,7 @@
  * @description
  * 展示模型计价信息，并提供价格覆盖项的新增、编辑、校验与重置交互。
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { ExternalLink, Pencil, Plus, RotateCcw, Save, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -423,6 +423,7 @@ const ModelPricingView: React.FC<ModelPricingViewProps> = ({
   const [editorModel, setEditorModel] = useState<PricingEditorModel | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [unknownEditorOpen, setUnknownEditorOpen] = useState(false);
+  const addPriceButtonRef = useRef<HTMLButtonElement>(null);
   const showUnpricedModels = unpricedModels.length > 0;
   const modelOptions = useMemo(
     () => buildPricingModelOptions(pricing, unpricedModels),
@@ -434,6 +435,8 @@ const ModelPricingView: React.FC<ModelPricingViewProps> = ({
       return;
     }
 
+    // The overview alert unmounts on navigation. Give the drawer a stable return target here.
+    addPriceButtonRef.current?.focus();
     setEditorModel({ detectedModelId: initialModelId });
     onInitialModelConsumed?.();
   }, [initialModelId, onInitialModelConsumed]);
@@ -496,6 +499,7 @@ const ModelPricingView: React.FC<ModelPricingViewProps> = ({
           type="button"
           className="primary-button icon-command"
           onClick={() => setEditorModel({})}
+          ref={addPriceButtonRef}
         >
           <Plus size={ICON_SIZE_SMALL} />
           {t('pricing.addPrice')}
