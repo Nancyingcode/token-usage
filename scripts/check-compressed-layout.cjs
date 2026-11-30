@@ -275,7 +275,8 @@ const runElectron = async () => {
     return { plot: box('.trend-chart-plot'), chart: box('.chart-panel'), calendar: box('.activity-panel'),
       navGroupType: [navGroupStyle.fontSize, navGroupStyle.fontWeight, navGroupStyle.letterSpacing],
       headingType: [headingStyle.fontSize, headingStyle.letterSpacing],
-      axisType: tickType('.trend-y-axis text'), gutterType: tickType('.trend-axis-gutter span'),
+      axisType: tickType('.trend-y-axis text'), dateType: tickType('.trend-x-axis text'),
+      gutterType: tickType('.trend-axis-gutter span'),
       chartBackground: getComputedStyle(document.querySelector('.chart-panel')).backgroundColor,
       tickLabels, gridY, peak: box('.trend-peak-label'),
       peakColor: getComputedStyle(document.querySelector('.trend-peak-label')).fill,
@@ -520,8 +521,28 @@ const runElectron = async () => {
       (await readLayout()).scrollLeft >= narrow.hiddenWidth - GEOMETRY_TOLERANCE,
       'Last digit is unreachable'
     );
+    const measureFocus = () =>
+      evaluate((doc) => {
+        const readouts = [...doc.querySelectorAll('.overview-summary .metric-readout')];
+        return {
+          activeIndex: readouts.indexOf(doc.activeElement),
+          overflowing: readouts.flatMap((readout, index) =>
+            readout.scrollWidth > readout.clientWidth ? [index] : []
+          ),
+          pricingSummary: doc.activeElement.matches('.pricing-quality-notice summary'),
+        };
+      });
+    const { overflowing } = await measureFocus();
+    for (const expected of overflowing.slice(1)) {
+      await pressKey(TAB_KEY);
+      assert.equal(
+        (await measureFocus()).activeIndex,
+        expected,
+        'Tab skipped an overflowing value'
+      );
+    }
     await pressKey(TAB_KEY);
-    assert.ok(!(await readLayout()).focused, 'Tab cannot leave the value');
+    assert.ok((await measureFocus()).pricingSummary, 'Tab cannot leave the values');
     await evaluate((doc, value) => {
       doc.querySelector('.metric-readout strong').textContent = value;
       doc.querySelector('.overview-summary').style.removeProperty('inline-size');
@@ -529,10 +550,7 @@ const runElectron = async () => {
     }, previousValue);
     await settleLayout();
     await pressKey(TAB_KEY);
-    assert.ok(
-      await evaluate((doc) => doc.activeElement.matches('.pricing-quality-notice summary')),
-      'Fitting values added a Tab stop'
-    );
+    assert.ok((await measureFocus()).pricingSummary, 'Fitting values added a Tab stop');
     assert.equal(resizeLoopErrors, previousResizeErrors, 'Resizing metric cards caused a loop');
   };
   const savePricingScreenshot = async (label, notice) => {
@@ -699,6 +717,8 @@ const runElectron = async () => {
       const closed = await measure();
       checkMetricCards(closed.metricCards, fixture, label);
       assert.deepEqual(closed.gutterType, closed.axisType, `${label}: Y-axis measurement font`);
+      assert.deepEqual(closed.dateType, closed.axisType, `${label}: axis typography`);
+      assert.deepEqual(closed.axisType.slice(1), ['10px', 'tabular-nums'], label);
       if (fixture.metricColumns) {
         assert.deepEqual(closed.navGroupType, ['12px', '600', 'normal'], label);
         assert.deepEqual(

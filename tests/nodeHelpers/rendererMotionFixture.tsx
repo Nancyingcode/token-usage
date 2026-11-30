@@ -48,7 +48,7 @@ const dateBefore = (days: number): Date => {
   date.setDate(date.getDate() - days);
   return date;
 };
-const modelId = workspaceScenario ? 'codex-preview-2026-11-18' : 'motion-test';
+const modelId = 'codex-preview-2026-11-18';
 const economyModelId = 'gpt-1.0-fixture-mini';
 const sessionsDir = 'C:\\synthetic-motion-fixture';
 const defaultProjectName = 'Synthetic project';

@@ -57,3 +57,10 @@
 - `npm run typecheck`、`npm run lint`、`npm run build` 和 `npm run test:startup` 均通过。生产构建内的两份 WOFF2 哈希与官方文件一致。
 - `npm run test:layout` 的 15 组概览样例全部通过，包括金额换列和键盘滚动。`npm run test:layout -- --motion` 的会话场景确认完整模型名在 1280px 窗口显示在一行。整套动画检查复跑通过，首轮成本优化动画断言失败，同一检查在未改动基线的成本优化场景也出现过超时。
 - 用 `npm test -- --pool=threads --maxWorkers=2 --testTimeout=240000` 跑完全套，171 个文件中的 1,217 项全部通过。
+
+## 合并视觉布局与 Token 单位后的复验
+
+整合提交 `79ecf37` 保留字体提交 `0b9bd34` 和视觉布局及 Token 单位分支的 12 个提交。两款字体及许可证与独立字体分支内容一致，概览沿用整合后的图表、计价提示与单位切换。
+
+- `npm test -- --pool=threads --maxWorkers=2 --testTimeout=30000` 通过 172 个文件中的 1,271 项测试。`npm run typecheck`、`npm run lint`、`npm run build` 和 `npm run test:startup` 均通过。生产构建内两款 WOFF2 的 SHA-256 与上游文件一致。
+- `npm run test:layout` 的 15 组概览样例通过，横纵刻度与测量文字使用相同排印参数，极窄布局中 Tab 按阅读顺序经过实际溢出的读数。`npm run test:layout -- --workspaces` 与 `npm run test:layout -- --motion` 同时验证三个 Token 显示格式、会话长模型名和键盘交互。
