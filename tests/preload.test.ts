@@ -14,12 +14,14 @@ import {
   COMPRESSED_DATA_REFRESH_CHANNEL,
   COMPRESSED_DATA_UPDATED_CHANNEL,
   USAGE_SCAN_CHANNEL,
+  USAGE_UPDATED_CHANNEL,
 } from '../src/shared/ipcChannels';
 
 interface ExposedApi {
   appUpdate: AppUpdateApi;
   compressedData: CompressedDataApi;
   scan: () => Promise<unknown>;
+  onUsageUpdated: (listener: (snapshotJson: string) => void) => () => void;
 }
 
 type IpcListener = (event: unknown, payload: CompressedDataStatus) => void;
@@ -83,6 +85,19 @@ describe('compressed data preload bridge', () => {
     await expect(api.compressedData.refresh()).resolves.toBe(status);
     expect(electronMocks.invoke).toHaveBeenLastCalledWith(COMPRESSED_DATA_REFRESH_CHANNEL);
     expect(electronMocks.invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('forwards usage JSON across the isolated bridge without parsing or duplicating it', async () => {
+    const api = await loadPreload();
+    const listener = vi.fn();
+    const unsubscribe = api.onUsageUpdated(listener);
+    const [channel, forward] = electronMocks.on.mock.lastCall ?? [];
+    expect(channel).toBe(USAGE_UPDATED_CHANNEL);
+    const json = '{ "sessionsDir": "fixture", "warnings": [] }';
+    forward({ sender: 'privileged-electron-event' }, json);
+    expect(listener).toHaveBeenCalledExactlyOnceWith(json);
+    unsubscribe();
+    expect(electronMocks.removeListener).toHaveBeenCalledExactlyOnceWith(channel, forward);
   });
 
   it('only passes the status payload and removes the exact listener on unsubscribe', async () => {

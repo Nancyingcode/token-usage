@@ -182,7 +182,7 @@ contextBridge.exposeInMainWorld('codexUsage', {
   getInitialUsage: (): Promise<UsageScanResult> => ipcRenderer.invoke(USAGE_GET_INITIAL_CHANNEL),
   startUsageUpdates: (): Promise<void> => ipcRenderer.invoke(USAGE_START_UPDATES_CHANNEL),
   scan: (): Promise<UsageScanResult> => ipcRenderer.invoke(USAGE_SCAN_CHANNEL),
-  onUsageUpdated: (listener: (result: UsageScanResult) => void): (() => void) =>
+  onUsageUpdated: (listener: (snapshotJson: string) => void): (() => void) =>
     subscribe(USAGE_UPDATED_CHANNEL, listener),
   compressedData: {
     getStatus: (): Promise<CompressedDataStatus> =>

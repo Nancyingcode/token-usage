@@ -72,7 +72,7 @@ interface CodexUsageApi {
   getInitialUsage: () => Promise<UsageScanResult>;
   startUsageUpdates: () => Promise<void>;
   scan: () => Promise<UsageScanResult>;
-  onUsageUpdated: (listener: (result: UsageScanResult) => void) => () => void;
+  onUsageUpdated: (listener: (snapshotJson: string) => void) => () => void;
   dataPath: {
     get: () => Promise<UsageDataPathSettings>;
     select: () => Promise<string | null>;

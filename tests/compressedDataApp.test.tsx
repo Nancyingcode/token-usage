@@ -68,8 +68,8 @@ describe('compressed data in the application shell', () => {
       configurable: true,
       value: {
         startUsageUpdates: async () => usageListener?.(EMPTY_RESULT),
-        onUsageUpdated: (listener: (result: UsageScanResult) => void) => {
-          usageListener = listener;
+        onUsageUpdated: (listener: (snapshotJson: string) => void) => {
+          usageListener = (result) => listener(JSON.stringify(result));
           return vi.fn();
         },
         compressedData: {

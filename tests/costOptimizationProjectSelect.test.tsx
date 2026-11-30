@@ -163,8 +163,8 @@ const mountAppWithProjects = () => {
     configurable: true,
     value: {
       startUsageUpdates: async () => usageListener?.(usage),
-      onUsageUpdated: (listener: (next: UsageScanResult) => void) => {
-        usageListener = listener;
+      onUsageUpdated: (listener: (snapshotJson: string) => void) => {
+        usageListener = (result) => listener(JSON.stringify(result));
         return () => {
           usageListener = undefined;
         };
