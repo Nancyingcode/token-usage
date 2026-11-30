@@ -29,9 +29,11 @@ export interface SessionPageSizeStorage {
 export const isSessionPageSize = (value: number): value is SessionPageSize =>
   SESSION_PAGE_SIZE_OPTIONS.some((option) => option === value);
 
-export const loadSessionPageSizePreference = (storage: SessionPageSizeStorage): SessionPageSize => {
+export const loadSessionPageSizePreference = (
+  storage?: SessionPageSizeStorage
+): SessionPageSize => {
   try {
-    const storedValue = storage.getItem(SESSION_PAGE_SIZE_STORAGE_KEY);
+    const storedValue = (storage ?? window.localStorage).getItem(SESSION_PAGE_SIZE_STORAGE_KEY);
     const parsedValue =
       storedValue === null || storedValue.trim() === '' ? NaN : Number(storedValue);
 
@@ -45,10 +47,10 @@ export const loadSessionPageSizePreference = (storage: SessionPageSizeStorage): 
 
 export const saveSessionPageSizePreference = (
   pageSize: SessionPageSize,
-  storage: SessionPageSizeStorage
+  storage?: SessionPageSizeStorage
 ): void => {
   try {
-    storage.setItem(SESSION_PAGE_SIZE_STORAGE_KEY, String(pageSize));
+    (storage ?? window.localStorage).setItem(SESSION_PAGE_SIZE_STORAGE_KEY, String(pageSize));
   } catch {
     // 持久化不可用时，当前 Renderer 中的内存选择仍然有效。
   }

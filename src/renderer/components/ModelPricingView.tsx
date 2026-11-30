@@ -3,7 +3,7 @@
  * @description
  * 展示模型计价信息，并提供价格覆盖项的新增、编辑、校验与重置交互。
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { ExternalLink, Pencil, Plus, RotateCcw, Save, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -20,6 +20,7 @@ import { ICON_SIZE_SMALL } from '../constants/ui';
 import type { BudgetActions } from '../hooks/useBudgetSnapshot';
 import { useExitTransition } from '../hooks/useExitTransition';
 import { useOverlayFocus } from '../hooks/useOverlayFocus';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
 import { buildPricingModelOptions, type PricingModelOption } from '../utils/pricingModelOptions';
 import {
@@ -28,7 +29,7 @@ import {
   toPricingOverride,
   type PricingFormState,
 } from '../utils/pricingForm';
-import { formatNumber, formatShortDateTime, formatUsd } from '../utils/formatters';
+import { formatTokenCount, formatShortDateTime, formatUsd } from '../utils/formatters';
 import { translateValidationIssue } from '../utils/validationIssues';
 import { PricingRuleDetails } from './PricingRuleDetails';
 import PricingModelCombobox from './PricingModelCombobox';
@@ -420,9 +421,11 @@ const ModelPricingView: React.FC<ModelPricingViewProps> = ({
   const { t, i18n } = useTranslation('budgets');
   const { t: tCommon } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const [editorModel, setEditorModel] = useState<PricingEditorModel | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [unknownEditorOpen, setUnknownEditorOpen] = useState(false);
+  const addPriceButtonRef = useRef<HTMLButtonElement>(null);
   const showUnpricedModels = unpricedModels.length > 0;
   const modelOptions = useMemo(
     () => buildPricingModelOptions(pricing, unpricedModels),
@@ -434,6 +437,8 @@ const ModelPricingView: React.FC<ModelPricingViewProps> = ({
       return;
     }
 
+    // The overview alert unmounts on navigation. Give the drawer a stable return target here.
+    addPriceButtonRef.current?.focus();
     setEditorModel({ detectedModelId: initialModelId });
     onInitialModelConsumed?.();
   }, [initialModelId, onInitialModelConsumed]);
@@ -496,6 +501,7 @@ const ModelPricingView: React.FC<ModelPricingViewProps> = ({
           type="button"
           className="primary-button icon-command"
           onClick={() => setEditorModel({})}
+          ref={addPriceButtonRef}
         >
           <Plus size={ICON_SIZE_SMALL} />
           {t('pricing.addPrice')}
@@ -562,7 +568,7 @@ const ModelPricingView: React.FC<ModelPricingViewProps> = ({
                 <span>
                   {t('pricing.unpricedTokens', {
                     model: displayModelId || tCommon('value.unknownModel'),
-                    tokens: formatNumber(model.totalTokens, locale),
+                    tokens: formatTokenCount(model.totalTokens, locale, unit),
                   })}
                 </span>
                 {canAddPrice ? (

@@ -14,9 +14,10 @@ import type {
   BudgetSeverity,
 } from '../../shared/budgetTypes';
 import { ICON_SIZE_SMALL } from '../constants/ui';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
 import type { BudgetStatusGroup } from '../utils/budgetViewModel';
-import { formatNumber, formatPercent, formatUsd } from '../utils/formatters';
+import { formatNumber, formatTokenCount, formatPercent, formatUsd } from '../utils/formatters';
 import { getStaggeredMotionStyle } from '../utils/motion';
 
 const MAX_PROGRESS_PERCENT = 100;
@@ -76,18 +77,25 @@ const ProgressBar: React.FC<{ progress: BudgetProgress }> = ({ progress }) => (
 const TokenCell: React.FC<{ progress?: BudgetProgress }> = ({ progress }) => {
   const { t, i18n } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
 
   if (!progress) {
     return <span className="budget-unset">{t('value.notSet')}</span>;
   }
 
+  const used = formatTokenCount(progress.used, locale, unit);
+  const limit = formatTokenCount(progress.limit, locale, unit);
+  // 两个舍入结果相同会掩盖刚超限或尚有余量的预算，此时提供原始数量。
+  const showExactPair = progress.used !== progress.limit && used === limit;
+  const tokenPair = showExactPair
+    ? `${formatNumber(progress.used, locale)} / ${formatNumber(progress.limit, locale)}`
+    : `${used} / ${limit}`;
+
   return (
     <div className="budget-progress-cell">
       <div>
         <strong>{formatPercent(progress.percent, locale)}</strong>
-        <span>
-          {formatNumber(progress.used, locale)} / {formatNumber(progress.limit, locale)}
-        </span>
+        <span>{tokenPair}</span>
       </div>
       <ProgressBar progress={progress} />
     </div>
@@ -101,6 +109,7 @@ const CostCell: React.FC<{ model: CostCellModel; quality: BudgetPolicyStatus }> 
   const { t, i18n } = useTranslation('budgets');
   const { t: tCommon } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
 
   if (model.kind === 'unset') {
     return <span className="budget-unset">{tCommon('value.notSet')}</span>;
@@ -121,14 +130,14 @@ const CostCell: React.FC<{ model: CostCellModel; quality: BudgetPolicyStatus }> 
       {incomplete ? (
         <small>
           {t('list.pricingIncomplete', {
-            tokens: formatNumber(model.unpricedTokens, locale),
+            tokens: formatTokenCount(model.unpricedTokens, locale, unit),
           })}
         </small>
       ) : null}
       {model.assumedTokens > 0 ? (
         <small>
           {t('list.assumedPricing', {
-            tokens: formatNumber(model.assumedTokens, locale),
+            tokens: formatTokenCount(model.assumedTokens, locale, unit),
           })}
         </small>
       ) : null}

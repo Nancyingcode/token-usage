@@ -5,12 +5,15 @@
  */
 
 import React from 'react';
+import { Clock3, Coins, Layers, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ICON_SIZE_MEDIUM } from '../constants/ui';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
 import type { CacheEfficiency } from '../utils/cacheEfficiency';
 import type { CostEfficiency } from '../utils/costEfficiency';
-import type { ErrorRateDetail } from '../utils/errorRateDetail';
-import { formatCompactNumber, formatNumber, formatPercent, formatUsd } from '../utils/formatters';
+import { formatTurnErrorRate, type ErrorRateDetail } from '../utils/errorRateDetail';
+import { formatNumber, formatTokenCount, formatPercent, formatUsd } from '../utils/formatters';
 import type { HourlyActivity } from '../utils/hourlyActivity';
 import AnimatedValue from './AnimatedValue';
 
@@ -21,9 +24,10 @@ interface PerformanceSummaryProps {
   errorRateDetail: ErrorRateDetail;
 }
 
-type SummaryTone = 'danger' | 'warning';
+type SummaryTone = 'warning';
 
 interface PerformanceSummaryCardProps {
+  icon: LucideIcon;
   title: string;
   value: string;
   valueTestId: string;
@@ -39,6 +43,7 @@ const formatHour = (hour: number): string => `${String(hour).padStart(2, '0')}:0
 const formatHourRange = (hour: number): string => `${formatHour(hour)}–${formatHour(hour + 1)}`;
 
 const PerformanceSummaryCard: React.FC<PerformanceSummaryCardProps> = ({
+  icon: Icon,
   title,
   value,
   valueTestId,
@@ -50,7 +55,10 @@ const PerformanceSummaryCard: React.FC<PerformanceSummaryCardProps> = ({
     className={`panel performance-summary-card${tone ? ` is-${tone}` : ''}`}
     data-testid="performance-summary-card"
   >
-    <h3>{title}</h3>
+    <div className="performance-metric-heading">
+      <h2>{title}</h2>
+      <Icon size={ICON_SIZE_MEDIUM} aria-hidden="true" />
+    </div>
     <AnimatedValue value={value} className="performance-summary-value" testId={valueTestId} />
     <p>{context}</p>
     {status ? <span className="performance-summary-status">{status}</span> : null}
@@ -66,6 +74,7 @@ const PerformanceSummary: React.FC<PerformanceSummaryProps> = ({
   const { t: tBudgets } = useTranslation('budgets');
   const { t, i18n } = useTranslation('analytics');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const cacheRate =
     cacheEfficiency.percentage === null
       ? EMPTY_METRIC
@@ -73,18 +82,9 @@ const PerformanceSummary: React.FC<PerformanceSummaryProps> = ({
   const unitCost =
     costEfficiency.unitCostUsdPerMillion === null
       ? EMPTY_METRIC
-      : t('performance.costPerMillionValue', {
-          cost: formatUsd(costEfficiency.unitCostUsdPerMillion, locale),
-        });
-  const coverageRate =
-    costEfficiency.coverage.percentage === null
-      ? EMPTY_METRIC
-      : formatPercent(costEfficiency.coverage.percentage, locale);
+      : formatUsd(costEfficiency.unitCostUsdPerMillion, locale);
   const peakHour = hourlyActivity.peakHour;
-  const errorRate =
-    errorRateDetail.errorRate === null
-      ? EMPTY_METRIC
-      : formatPercent(errorRateDetail.errorRate, locale);
+  const errorRate = formatTurnErrorRate(errorRateDetail.errorRate, locale);
   const pricingIncomplete = costEfficiency.coverage.unpricedTokens > 0;
   const assumedPricing = costEfficiency.coverage.assumedTokens > 0;
   const costStatus = pricingIncomplete
@@ -96,47 +96,29 @@ const PerformanceSummary: React.FC<PerformanceSummaryProps> = ({
     ? undefined
     : hourlyActivity.unallocatedTokens > 0
       ? t('performance.unallocatedActivity', {
-          tokens: formatNumber(hourlyActivity.unallocatedTokens, locale),
+          tokens: formatTokenCount(hourlyActivity.unallocatedTokens, locale, unit),
         })
       : t('performance.noActivity');
-  const errorStatus =
-    errorRateDetail.errorRate === null
-      ? t('performance.noAssessableTurns')
-      : errorRateDetail.failedCount > 0
-        ? t('performance.turnErrorsDetected', {
-            count: errorRateDetail.failedCount,
-            formattedCount: formatNumber(errorRateDetail.failedCount, locale),
-          })
-        : t('performance.noTurnErrors');
 
   return (
     <section className="performance-summary" aria-label={t('performance.summaryLabel')}>
       <PerformanceSummaryCard
+        icon={Layers}
         title={t('performance.cacheHitRate')}
         value={cacheRate}
         valueTestId="performance-summary-cache-value"
-        context={t('performance.cacheOverviewContext', {
-          cached: formatCompactNumber(cacheEfficiency.cachedInputTokens, locale),
-          total: formatCompactNumber(cacheEfficiency.inputTokens, locale),
-        })}
+        context={t('performance.cacheOverviewContext')}
         status={
           cacheEfficiency.hasInconsistentData ? t('performance.cacheInconsistentTitle') : undefined
         }
         tone={cacheEfficiency.hasInconsistentData ? 'warning' : undefined}
       />
       <PerformanceSummaryCard
+        icon={Coins}
         title={t('performance.effectiveUnitCost')}
         value={unitCost}
         valueTestId="performance-summary-cost-value"
-        context={t(
-          pricingIncomplete
-            ? 'performance.pricedCostOverviewContext'
-            : 'performance.costOverviewContext',
-          {
-            cost: formatUsd(costEfficiency.pricedCostUsd, locale),
-            coverage: coverageRate,
-          }
-        )}
+        context={t('performance.unitCostBasis')}
         status={[
           costStatus,
           costEfficiency.coverage.conditionAssumedTokens
@@ -148,13 +130,13 @@ const PerformanceSummary: React.FC<PerformanceSummaryProps> = ({
         tone={pricingIncomplete ? 'warning' : undefined}
       />
       <PerformanceSummaryCard
+        icon={Clock3}
         title={t('performance.peakHours')}
         value={peakHour ? formatHourRange(peakHour.hour) : EMPTY_METRIC}
         valueTestId="performance-summary-activity-value"
         context={
           peakHour
             ? t('performance.peakOverviewContext', {
-                tokens: formatCompactNumber(peakHour.totalTokens, locale),
                 share: formatPercent(peakHour.shareOfTotal, locale),
               })
             : t('performance.activityUnavailableContext')
@@ -163,15 +145,19 @@ const PerformanceSummary: React.FC<PerformanceSummaryProps> = ({
         tone={hourlyActivity.unallocatedTokens > 0 ? 'warning' : undefined}
       />
       <PerformanceSummaryCard
+        icon={TriangleAlert}
         title={t('performance.errorRate')}
         value={errorRate}
         valueTestId="performance-summary-error-value"
-        context={t('performance.errorOverviewContext', {
-          failed: formatNumber(errorRateDetail.failedCount, locale),
-          assessed: formatNumber(errorRateDetail.assessedCount, locale),
-        })}
-        status={errorStatus}
-        tone={errorRateDetail.failedCount > 0 ? 'danger' : undefined}
+        context={
+          errorRateDetail.errorRate === null
+            ? t('performance.noAssessableTurns')
+            : t('performance.errorOverviewContext', {
+                count: errorRateDetail.assessedCount,
+                failed: formatNumber(errorRateDetail.failedCount, locale),
+                assessed: formatNumber(errorRateDetail.assessedCount, locale),
+              })
+        }
       />
     </section>
   );

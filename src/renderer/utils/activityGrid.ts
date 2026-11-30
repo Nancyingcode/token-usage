@@ -118,7 +118,7 @@ export const buildActivityMonthLabels = (cells: ActivityCell[]): ActivityMonthLa
   ]);
 
   cells.forEach((cell) => {
-    if (new Date(parseUtcDate(cell.date)).getUTCDate() === FIRST_DAY_OF_MONTH) {
+    if (!cell.isFuture && new Date(parseUtcDate(cell.date)).getUTCDate() === FIRST_DAY_OF_MONTH) {
       labelsByWeek.set(cell.weekIndex, { date: cell.date, weekIndex: cell.weekIndex });
     }
   });

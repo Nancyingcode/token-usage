@@ -7,13 +7,14 @@ import { PricingQualityNotice } from './PricingQualityNotice';
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SupportedLocale } from '../../shared/i18n/locale';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
 import type {
   CostEfficiency,
   CostEfficiencyDay,
   CostEfficiencyBreakdownItem,
 } from '../utils/costEfficiency';
-import { formatNumber, formatPercent, formatUsd } from '../utils/formatters';
+import { formatNumber, formatTokenCount, formatPercent, formatUsd } from '../utils/formatters';
 
 interface CostEfficiencyCardProps {
   efficiency: CostEfficiency;
@@ -44,6 +45,7 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
   const { t: tBudgets } = useTranslation('budgets');
   const { t, i18n } = useTranslation('analytics');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const chartDescriptionId = useId();
   const [activeDate, setActiveDate] = useState<string | null>(null);
   const activeDay = efficiency.days.find(({ date }) => date === activeDate) ?? null;
@@ -141,11 +143,9 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
       <div className="cost-efficiency-summary" data-testid="cost-summary">
         <div className="cost-efficiency-heading">
           <h3>{t('performance.costEfficiency')}</h3>
-          <span className="cost-efficiency-value-label">
-            {t(pricingIncomplete ? 'performance.pricedCost' : 'performance.estimatedCost')}
-          </span>
-          <strong className="cost-efficiency-value">
-            {formatUsd(efficiency.pricedCostUsd, locale)}
+          <span className="cost-efficiency-value-label">{t('performance.effectiveUnitCost')}</span>
+          <strong className="cost-efficiency-value" data-testid="cost-unit-value">
+            {formatUnitCost(efficiency.unitCostUsdPerMillion)}
           </strong>
           <p>{t('performance.costLocalEstimate')}</p>
           <PricingQualityNotice quality={efficiency.coverage} />
@@ -153,10 +153,12 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
 
         <dl className="cost-efficiency-stats">
           <div>
-            <dt>{t('performance.effectiveUnitCost')}</dt>
-            <dd data-testid="cost-unit-value">
-              {formatUnitCost(efficiency.unitCostUsdPerMillion)}
-            </dd>
+            <dt>{t('performance.pricingCoverage')}</dt>
+            <dd>{formatRate(efficiency.coverage.percentage)}</dd>
+          </div>
+          <div>
+            <dt>{t(pricingIncomplete ? 'performance.pricedCost' : 'performance.estimatedCost')}</dt>
+            <dd>{formatUsd(efficiency.pricedCostUsd, locale)}</dd>
           </div>
           <div>
             <dt>
@@ -172,10 +174,6 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
                 : formatUsd(efficiency.averageSessionCostUsd, locale)}
             </dd>
           </div>
-          <div>
-            <dt>{t('performance.pricingCoverage')}</dt>
-            <dd>{formatRate(efficiency.coverage.percentage)}</dd>
-          </div>
         </dl>
       </div>
 
@@ -184,7 +182,7 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
           <strong>{t('performance.pricingIncomplete')}</strong>
           <span>
             {t('performance.unpricedTokenDetail', {
-              tokens: formatNumber(efficiency.coverage.unpricedTokens, locale),
+              tokens: formatTokenCount(efficiency.coverage.unpricedTokens, locale, unit),
             })}
           </span>
           {efficiency.coverage.unpricedModelIds.length > 0 ? (
@@ -220,7 +218,7 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
             <li key={item.kind} className={item.kind}>
               <span>{item.label}</span>
               <strong>
-                {formatNumber(item.tokens, locale)} · {formatRate(item.percentage)}
+                {formatTokenCount(item.tokens, locale, unit)} · {formatRate(item.percentage)}
               </strong>
             </li>
           ))}

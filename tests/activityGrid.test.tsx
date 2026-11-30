@@ -196,6 +196,11 @@ describe('buildActivityCells', () => {
     expect(labels[0]).toEqual({ date: '2025-08-03', weekIndex: 0 });
     expect(labels.at(-1)).toEqual({ date: '2026-08-01', weekIndex: 51 });
   });
+
+  it('does not label an entirely future month at the end of the expanded calendar', () => {
+    const cells = buildActivityCells([], 'week', '2026-11-29', true);
+    expect(buildActivityMonthLabels(cells).at(-1)?.date).toBe('2026-11-01');
+  });
 });
 
 const makeDay = (date: string, totalTokens: number): UsageDay => ({

@@ -6,6 +6,8 @@ import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it, vi } from 'vitest';
 import ProjectsView from '../src/renderer/components/ProjectsView';
 import SessionsView, { ProjectFilterChip } from '../src/renderer/components/SessionsView';
+import { TokenDisplayProvider } from '../src/renderer/components/TokenDisplayProvider';
+import { useTokenDisplay } from '../src/renderer/hooks/useTokenDisplay';
 import { UNKNOWN_PROJECT_KEY } from '../src/shared/usageMath';
 import type { UsageProject, UsageSession } from '../src/shared/usageTypes';
 import { makeDiagnosisSummary, makeFindingSummary } from './helpers/sessionDiagnosisFixtures';
@@ -85,6 +87,101 @@ const getSessionDetails = (toggle: HTMLElement): HTMLElement => {
 };
 
 describe('analytics tables', () => {
+  it('switches units on an expanded session on page two and keeps exact counts available', () => {
+    const SelectInternational = () => {
+      const { setUnit } = useTokenDisplay();
+      return <button onClick={() => setUnit('international')}>Use international units</button>;
+    };
+    window.localStorage.clear();
+    const sessions = Array.from({ length: 11 }, (_, index) => ({
+      ...SESSION,
+      sessionId: String(index),
+      threadName: `Session ${index + 1}`,
+      reasoningEfforts: [
+        {
+          modelId: 'example',
+          effort: 'high',
+          turnCount: 1_002,
+          reasoningOutputTokens: null,
+          totalTokens: 1_300,
+        },
+      ],
+      speedUsage: {
+        tokens: { standard: 100, fast: 1_200, ultrafast: 0, unknown: 0 },
+        turns: { standard: 1, fast: 1_001, ultrafast: 0, unknown: 0 },
+      },
+    }));
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <TokenDisplayProvider>
+          <SelectInternational />
+          <SessionsView
+            sessions={sessions}
+            selectedProjectPath={null}
+            onClearProjectFilter={vi.fn()}
+          />
+        </TokenDisplayProvider>
+      </I18nextProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    const toggle = within(screen.getByRole('rowgroup')).getByRole('button', {
+      name: /Details for Session/,
+    });
+    fireEvent.click(toggle);
+    const details = getSessionDetails(toggle);
+    fireEvent.click(within(details).getByText('Basic information'));
+    fireEvent.click(screen.getByRole('button', { name: 'Use international units' }));
+    expect(screen.getByRole('status').textContent).toBe('Page 2 of 2');
+    expect(getSessionDetails(toggle)).toBe(details);
+    expect(toggle.closest('[role="row"]')?.querySelector('.session-list-total')?.textContent).toBe(
+      '1.3K'
+    );
+    const basic = within(details).getByText('Basic information').closest('details')!;
+    expect(basic.open).toBe(true);
+    expect(within(basic).getByText('Total tokens').nextElementSibling?.textContent).toBe('1,300');
+    expect(within(basic).getByText('Input').nextElementSibling?.textContent).toBe('1,000');
+    expect(within(details).getByRole('row', { name: /example high/ }).textContent).toContain(
+      '1,0021.3KNot recorded'
+    );
+    expect(details.textContent).toContain('1.2K / 1.3K tokens');
+    expect(details.textContent).toContain('1,001 / 1,002 turns');
+    window.localStorage.removeItem('codex-token-usage.token-display-unit');
+  });
+
+  it('keeps equally abbreviated projects ordered by usage and exposes the original totals', () => {
+    window.localStorage.setItem('codex-token-usage.token-display-unit', 'international');
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <TokenDisplayProvider>
+          <ProjectsView
+            projects={[
+              { ...PROJECT, totalTokens: 1_000_000 },
+              { ...OTHER_PROJECT, totalTokens: 1_000_001 },
+            ]}
+            onProjectSelect={vi.fn()}
+          />
+        </TokenDisplayProvider>
+      </I18nextProvider>
+    );
+    window.localStorage.removeItem('codex-token-usage.token-display-unit');
+    const table = screen.getByRole('table', { name: 'Project list' });
+    const row = within(table).getAllByRole('row')[1];
+    expect(within(row).getByRole('cell', { name: '1M' })).toBeTruthy();
+    const toggle = within(row).getByLabelText('Details for other');
+    fireEvent.click(toggle);
+    const details = toggle.closest('details')!;
+    expect(within(details).getByText('Total tokens').nextElementSibling?.textContent).toBe(
+      '1,000,001'
+    );
+    expect(
+      within(details).getByText('Avg. tokens/session').nextElementSibling?.textContent
+    ).toContain('1M');
+    const center = document.querySelector('.project-donut-center')!;
+    expect(center.textContent).toContain('2M');
+    fireEvent.focus(center);
+    expect(screen.getByRole('tooltip').textContent).toContain('2,000,001');
+  });
+
   it('renders session labels and warning status in Chinese', () => {
     const markup = renderWithI18n(
       <SessionsView
@@ -109,8 +206,9 @@ describe('analytics tables', () => {
       'zh-CN'
     );
 
-    expect(markup).toContain('项目汇总');
-    expect(markup).toContain('class="page-header"');
+    expect(markup).toContain('<h1>项目</h1>');
+    expect(markup).toMatch(/>1 个项目<\/span>/);
+    expect(markup).toContain('>全部</span>');
     expect(markup).toContain('project-donut-chart');
     expect(markup).toContain('aria-label=');
     expect(markup).toContain('1,300');
@@ -150,10 +248,25 @@ describe('analytics tables', () => {
       </I18nextProvider>
     );
 
-    expect(screen.getByRole('region', { name: 'Project overview' }).textContent).toContain(
-      '2 projects'
-    );
-    expect(screen.getByRole('table', { name: 'Project list' })).toBeTruthy();
+    const heading = screen.getByRole('heading', { level: 1, name: 'Projects' });
+    expect(heading.closest('header')?.textContent).toContain('2 projects');
+    const overview = screen.getByRole('region', { name: 'Project overview' });
+    expect([...overview.querySelectorAll('dt')].map(({ textContent }) => textContent)).toEqual([
+      'Total tokens',
+      'Total sessions',
+      'Top project',
+    ]);
+    expect([...overview.querySelectorAll('dd')].map(({ textContent }) => textContent)).toEqual([
+      '2,000',
+      '2',
+      'repo',
+    ]);
+    const table = screen.getByRole('table', { name: 'Project list' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map(({ textContent }) => textContent)
+    ).toEqual(['Project', 'Total tokens', 'Share', 'Sessions', 'Action']);
 
     fireEvent.click(screen.getByRole('button', { name: 'View sessions for repo' }));
     expect(onSelect).toHaveBeenCalledWith('C:\\repo');
@@ -197,11 +310,17 @@ describe('analytics tables', () => {
       </I18nextProvider>
     );
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search projects' }), {
+    const search = screen.getByRole('searchbox', { name: 'Search projects' });
+    const chart = screen.getByRole('list', { name: 'Project legend' });
+    expect(screen.queryByText('Showing 2 of 2 projects')).toBeNull();
+    fireEvent.change(search, {
       target: { value: 'other' },
     });
     expect(screen.getByRole('button', { name: 'View sessions for other' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'View sessions for repo' })).toBeNull();
+    expect(screen.getByText('Showing 1 of 2 projects')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Project legend' })).toBe(chart);
+    expect(within(chart).getAllByRole('listitem')).toHaveLength(2);
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search projects' }), {
       target: { value: 'missing' },
@@ -209,6 +328,7 @@ describe('analytics tables', () => {
     expect(screen.getByText('No matching projects')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(screen.getByRole('button', { name: 'View sessions for repo' })).toBeTruthy();
+    expect(document.activeElement).toBe(search);
   });
 
   it('keeps matching project rows open while typing and clearing search', () => {
@@ -226,7 +346,7 @@ describe('analytics tables', () => {
     const toggle = detail();
     const row = toggle.closest('tr');
     const search = screen.getByRole('searchbox', { name: 'Search projects' });
-    const overview = screen.getByRole('region', { name: 'Project overview' });
+    const heading = screen.getByRole('heading', { level: 1, name: 'Projects' }).closest('header');
     fireEvent.click(toggle);
     search.focus();
 
@@ -237,12 +357,16 @@ describe('analytics tables', () => {
       ['', 8],
     ] as const) {
       fireEvent.change(search, { target: { value: query } });
-      expect(screen.getByText(`Showing ${count} of 8 projects`)).toBeTruthy();
+      if (query) {
+        expect(screen.getByText(`Showing ${count} of 8 projects`)).toBeTruthy();
+      } else {
+        expect(screen.queryByText('Showing 8 of 8 projects')).toBeNull();
+      }
       expect(document.activeElement).toBe(search);
       expect(detail()).toBe(toggle);
       expect(detail().closest('tr')).toBe(row);
       expect(detail().closest('details')?.open).toBe(true);
-      expect(overview.textContent).toContain('8 projects');
+      expect(heading?.textContent).toContain('8 projects');
     }
 
     fireEvent.change(search, { target: { value: 'no such project' } });
@@ -368,6 +492,9 @@ describe('analytics tables', () => {
       name: /repo.*100(?:\.0)?%.*1,300 tokens.*1 session/i,
     });
 
+    expect(
+      segment.querySelector('.project-donut-segment-visible')?.getAttribute('stroke-dasharray')
+    ).toBe('100 0');
     fireEvent.pointerEnter(segment);
     expect(screen.getByRole('tooltip').textContent).toContain('C:\\repo');
     expect(screen.getByRole('tooltip').textContent).toContain('100.0%');
@@ -434,6 +561,14 @@ describe('analytics tables', () => {
 
     fireEvent.pointerEnter(repoLegendItem);
     expect(repoSegment.classList.contains('is-active')).toBe(true);
+    expect(
+      repoLegendItem.querySelector<HTMLElement>('.project-donut-legend-track > span')?.style.width
+    ).toBe('50%');
+    expect(
+      repoSegment.querySelector('.project-donut-segment-hit')?.getAttribute('stroke-dasharray')
+    ).toBe('50 50');
+    const visibleArc = repoSegment.querySelector('.project-donut-segment-visible');
+    expect(parseFloat(visibleArc?.getAttribute('stroke-dasharray') ?? '')).toBeLessThan(50);
     expect(screen.getByRole('tooltip').textContent).toContain('C:\\repo');
     fireEvent.pointerLeave(repoLegendItem);
 

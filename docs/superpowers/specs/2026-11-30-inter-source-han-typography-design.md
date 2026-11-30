@@ -6,11 +6,11 @@
 
 ![已选字体在紧凑概览和会话详情中的设计样稿](assets/inter-source-han-typography/layout-preview.png)
 
-样稿使用本地 `0770501` 基线的生产组件、真实字体和合成数据在 Electron 中渲染。概览优先保住金额的整行读数，会话详情则把宽度留给需要逐字核对的模型标识。[1104px 概览整页](assets/inter-source-han-typography/overview-compact.png) · [1280px 概览整页](assets/inter-source-han-typography/overview-default.png) · [1280px 会话详情整页](assets/inter-source-han-typography/session-detail.png)
+样稿使用生产组件、真实字体和合成数据在 Electron 中渲染。概览优先保住金额的整行读数，会话详情则把宽度留给需要逐字核对的模型标识。[1104px 概览整页](assets/inter-source-han-typography/overview-compact.png) · [1280px 概览整页](assets/inter-source-han-typography/overview-default.png) · [1280px 会话详情整页](assets/inter-source-han-typography/session-detail.png)
 
 ## 字号与阅读层级
 
-以下像素值按默认根字号 16px 换算，样式使用项目现有的 rem 字号变量。侧栏分组与图表刻度各用自己的字号角色，可独立调整。主指标和列表数字按末位对齐的需要启用等宽数字。[字号变量](../../../src/renderer/styles/tokens.css)
+以下像素值按默认根字号 16px 换算，样式使用项目现有的 rem 字号变量。侧栏分组与图表刻度各用自己的字号角色，可独立调整。主指标和列表数字按末位对齐的需要启用等宽数字。[字号变量](../../../src/renderer/styles/tokens.css) · [跨页面视觉约定](2026-11-29-cross-page-visual-alignment-design.md)
 
 | 位置 | 设计值 | 阅读行为 |
 | --- | --- | --- |
@@ -19,13 +19,13 @@
 | 正文、表格、设置说明 | 正文 13px / 400，列内模型名 13px / 600，多行说明行高 1.5 | 段落按词与中文标点自然折行，表格行高跟随内容 |
 | 侧栏分组、辅助说明 | 中文侧栏分组 12px / 600、自然字距，辅助说明通常 12px / 400 | 优先改善侧栏「洞察」「控制」的小字。英文侧栏可沿用大写标签的字距 |
 | 概览主指标、会话表数值 | 主指标 28px / 700，会话列表总量 20px / 600 | 读数使用 Inter 等宽数字，同列右对齐；卡片中的标题、读数和说明保持左对齐 |
-| 趋势坐标刻度 | 沿用图表的 10px 档 | 横纵轴使用同一字体、字号和数字特性 |
+| 趋势坐标刻度 | 沿用图表的 10px 档 | 刻度与为纵轴留宽的隐藏测量文字同步使用同一字体、字号和数字特性 |
 
 表单控件、菜单、提示和 SVG 文字继承界面字体。代码片段沿用等宽字体，罕见汉字、特殊符号和 emoji 交给操作系统补字。四套主题共用排印规则，文字颜色继续取主题变量。
 
 ## 三个关键场景
 
-**概览金额与长数字。** 同一台 Windows 的合成样例中，宽 1104px 时四列卡片的数字区域只有 171px，Inter 的 `US$129.048` 需要约 172px。设计在这一宽度使用两列两行，1280px 的常规样例仍为一行四张。顺序依次为本地估算费用、总 Token、输出 Token、会话。换列按指标区域可用宽度判断，卡片内完整读数作为一个整体。较长金额如 `US$11,874.2664` 应先获得相邻卡片的可用余量，必要时减少列数。极端放大到一列仍放不下时，允许在该读数内用键盘横向查看完整值。保留现有的 Token 格式、金额精度、数字分组和计价说明。[概览](../../../src/renderer/components/Overview.tsx)
+**概览金额与长数字。** 同一台 Windows 的合成样例中，宽 1104px 时四列卡片的数字区域只有 171px，Inter 的 `US$129.048` 需要约 172px。设计在这一宽度使用两列两行，1280px 的常规样例仍为一行四张；顺序始终为本地估算费用、总 Token、输出 Token、会话。换列按指标区域可用宽度判断，卡片内完整读数作为一个整体。较长金额如 `US$11,874.2664` 应先获得相邻卡片的可用余量，必要时减少列数。极端放大到一列仍放不下时，允许在该读数内用键盘横向查看完整值。保留用户选择的 Token 单位、金额精度、数字分组和计价说明。[概览](../../../src/renderer/components/Overview.tsx) · [Token 显示单位](2026-11-30-token-display-units-design.md)
 
 **会话详情的模型列。** 宽 1280px 时，合成模型名 `codex-preview-2026-11-18` 在 13px / 600 的 Inter 下约需 189px；原有首列约 177px。给模型列约 200px 的内容宽度，优先从「强度」「回合数」等短字段分配空间，保留两列 Token 的右对齐和完整读数。更窄时沿用详情面板上下排列；更长的标识可在连字符等分隔处折行，连续长串最后允许按字符换行。完整模型名可读、可选择、可复制，保留行表头语义。项目长路径仍在已有展开详情中读全。[会话详情](../../../src/renderer/components/SessionExecutionDetails.tsx) · [表格布局](../../../src/renderer/styles/views.css)
 
@@ -52,4 +52,4 @@
 | 中英文、浅深主题、Windows 100% / 125% / 150% 缩放 | 英文界面输入带汉字的项目名，中文界面显示长英文名。键盘可访问表格详情与趋势点，焦点环完整；字号放大后说明文字可读、费用与单位可核对 |
 | 图表与布局回归 | 复用布局 fixture，使临时 HTML 也能解析生产字体 URL、同步文档语言并等字体就绪后测量；核对纵轴最大刻度、窄窗列宽和字体加载前后的重排。至少在一个离线打包样例用 Chromium 的实际字体记录核验，避免系统回退造成误判 |
 
-独立字体分支基于 GitHub 上的 `aeb3815`，沿用该版本的图表布局和 Token 格式。字体加载和布局使用 `npm run test:layout` 检查，会话模型列通过 `npm run test:layout -- --motion` 的会话场景验证。两种基线的验收结果见实施计划。[布局验证](../../../scripts/check-compressed-layout.cjs) · [字号与样式策略](../../../tests/uiStylePolicy.test.ts) · [项目命令](../../../package.json)
+实施沿用现有 `npm run test:layout`、`npm run test:layout -- --workspaces` 与启动检查，并执行测试、类型检查、lint 和构建；安装包内另查字体与两份许可证。图中仅展示已制作的设计样稿，上表是生产实现的验收条件。[布局验证](../../../scripts/check-compressed-layout.cjs) · [字号与样式策略](../../../tests/uiStylePolicy.test.ts) · [项目命令](../../../package.json)

@@ -11,6 +11,7 @@
 }
 
 .sidebar {
+  --sidebar-foreground: light-dark(var(--color-surface), var(--color-text));
   grid-row: 1 / -1;
   position: sticky;
   top: 0;
@@ -21,7 +22,7 @@
   flex-direction: column;
   gap: var(--space-6);
   overflow-y: auto;
-  color: var(--color-surface);
+  color: var(--sidebar-foreground);
   background: var(--color-brand-950);
 }
 
@@ -104,7 +105,7 @@
 .sidebar-brand strong {
   min-width: 0;
   overflow: hidden;
-  color: var(--color-surface);
+  color: inherit;
   font-size: var(--font-size-body-small);
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -209,7 +210,7 @@
 }
 
 .nav-item:hover {
-  color: var(--color-surface);
+  color: var(--sidebar-foreground);
   background: var(--color-brand-sidebar-hover);
 }
 
@@ -225,7 +226,7 @@
 }
 
 .nav-item.active {
-  color: var(--color-surface);
+  color: var(--sidebar-foreground);
   background: var(--color-brand-sidebar-active);
   font-weight: 700;
 }
@@ -343,6 +344,7 @@
 }
 
 .language-selector .select-menu-trigger,
+.toolbar-token-units .select-menu-trigger,
 .overview-period-menu .select-menu-trigger {
   min-height: var(--control-height-compact);
   padding: 0 1.625rem 0 var(--space-2);
@@ -373,13 +375,19 @@
 }
 
 .period-toggle button.active {
-  color: var(--color-brand-950);
+  color: var(--color-text);
   background: var(--color-surface);
   box-shadow: 0 0.0625rem 0.25rem var(--color-shadow-soft);
 }
 
 .overview-period-menu {
   display: none;
+}
+
+@media (max-width: 1180px) {
+  .toolbar-token-units .token-unit-prefix {
+    display: none;
+  }
 }
 
 @media (max-width: 960px) {

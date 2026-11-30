@@ -112,9 +112,26 @@ describe('CacheEfficiencyCard', () => {
     renderCard(makeSummary(1_000, 600, [makeDay('2026-08-04', 1_000, 600)]), 'zh-CN');
 
     expect(screen.getByText('缓存输入占全部输入 Token 的比例')).toBeTruthy();
-    expect(screen.getAllByText('缓存输入')).toHaveLength(2);
-    expect(screen.getAllByText('未缓存输入')).toHaveLength(2);
+    expect(screen.getByText('缓存输入')).toBeTruthy();
+    expect(screen.getByText('未缓存输入')).toBeTruthy();
     expect(screen.getByText('总输入')).toBeTruthy();
     expect(screen.getByText('每日缓存趋势')).toBeTruthy();
+  });
+
+  it('labels the segments and aligns dates with intermediate trend points', () => {
+    renderCard(
+      makeSummary(
+        500,
+        300,
+        Array.from({ length: 5 }, (_, index) => makeDay(`2026-08-0${index + 1}`, 100, 60))
+      )
+    );
+
+    expect(screen.getByTestId('cache-composition-cached').textContent).toBe('60%');
+    expect(screen.getByText('40%')).toBeTruthy();
+    expect(screen.getByText('Aug 3')).toBeTruthy();
+    expect(
+      screen.getByRole('list', { name: 'Cache input composition legend' }).textContent
+    ).toContain('Total input500');
   });
 });

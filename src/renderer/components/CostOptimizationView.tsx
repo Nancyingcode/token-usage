@@ -3,7 +3,7 @@
  * @description 提供独立成本分析入口、项目筛选、告警降级和分析设置抽屉。
  */
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, Settings2 } from 'lucide-react';
+import { AlertCircle, CalendarDays, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   CostOptimizationSettings,
@@ -12,9 +12,12 @@ import type {
   SessionDiagnosisSummary,
 } from '../../shared/costOptimizationTypes';
 import { getLatestModelSeriesIds } from '../../shared/latestModelSeries';
-import type { UsagePeriod } from '../../shared/usageTypes';
+import { getInitialUsageDateRange } from '../../shared/usageMath';
+import type { UsageDateRange, UsagePeriod } from '../../shared/usageTypes';
 import { ICON_SIZE_LARGE, ICON_SIZE_SMALL } from '../constants/ui';
 import { useResultEntrance } from '../hooks/useResultEntrance';
+import { resolveRendererLocale } from '../i18n';
+import { createCalendarDateRangeFormatter } from '../utils/formatters';
 import type { SessionDiagnosisDetailModel } from '../utils/sessionDiagnosisDetailState';
 import AccessibleTabs, { getTabId, getTabPanelId } from './AccessibleTabs';
 import CostAnomalies from './CostAnomalies';
@@ -23,12 +26,12 @@ import CostOptimizationOverview from './CostOptimizationOverview';
 import CostOptimizationSettingsDrawer from './CostOptimizationSettingsDrawer';
 import LoadingSkeleton from './LoadingSkeleton';
 import ModelCostComparison from './ModelCostComparison';
-import PageHeader from './PageHeader';
 import SavingsRecommendations from './SavingsRecommendations';
 import SelectMenu from './SelectMenu';
 import SessionDiagnosticsView from './SessionDiagnosticsView';
 import StatusBanner from './StatusBanner';
 import ToastNotice from './ToastNotice';
+import '../styles/cost-optimization.css';
 
 export type CostOptimizationContentModel =
   | { kind: 'loading' }
@@ -38,6 +41,7 @@ export type CostOptimizationContentModel =
 interface CostOptimizationViewProps {
   model: CostOptimizationContentModel;
   period: UsagePeriod;
+  dateRange?: UsageDateRange;
   projectOptions: string[];
   projectOptionsLoading?: boolean;
   projectPath: string | null | undefined;
@@ -150,6 +154,7 @@ const CostOptimizationWarnings: React.FC<{ snapshot: CostOptimizationSnapshot }>
 const CostOptimizationView: React.FC<CostOptimizationViewProps> = ({
   model,
   period,
+  dateRange,
   projectOptions,
   projectOptionsLoading = false,
   projectPath,
@@ -163,7 +168,9 @@ const CostOptimizationView: React.FC<CostOptimizationViewProps> = ({
   onUpdateSettings,
 }) => {
   const { t } = useTranslation('costOptimization');
-  const { t: tCommon } = useTranslation('common');
+  const { t: tCommon, i18n } = useTranslation('common');
+  const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const formatRange = useMemo(() => createCalendarDateRangeFormatter(locale, 'compact'), [locale]);
   const [settingsEditor, setSettingsEditor] = useState<SettingsEditor | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const queryScope = JSON.stringify([period, projectPath ?? null]);
@@ -172,6 +179,20 @@ const CostOptimizationView: React.FC<CostOptimizationViewProps> = ({
     model.kind === 'error' ? 'skipped' : model.kind
   );
   const readySnapshot = model.kind === 'ready' ? model.snapshot : null;
+  // A stale analysis can cross midnight before refresh succeeds. Its date label follows the indexed results.
+  const effectiveRange =
+    readySnapshot && readySnapshot.query.period !== 'total'
+      ? getInitialUsageDateRange(
+          readySnapshot.query.period,
+          [],
+          new Date(readySnapshot.generatedAt)
+        )
+      : dateRange;
+  const visiblePeriod = readySnapshot?.query.period ?? period;
+  const periodLabel =
+    visiblePeriod !== 'total' && effectiveRange
+      ? formatRange(effectiveRange)
+      : tCommon(`toolbar.${visiblePeriod}`);
   if (settingsEditor && settingsEditor.queryScope !== queryScope) {
     setSettingsEditor(null);
   }
@@ -208,39 +229,38 @@ const CostOptimizationView: React.FC<CostOptimizationViewProps> = ({
   );
   const headingActions = (
     <div className="cost-optimization-toolbar">
-      <label>
-        <span>{t('page.project')}</span>
-        <SelectMenu
-          value={projectPath ?? ''}
-          options={projectSelectOptions}
-          ariaLabel={t('page.project')}
-          loading={projectOptionsLoading}
-          fallbackLabel={t('page.allProjects')}
-          loadingLabel={tCommon('state.loadingOptions')}
-          emptyLabel={tCommon('state.noOptions')}
-          onChange={(nextProjectPath) => onProjectPathChange(nextProjectPath || undefined)}
-        />
-      </label>
+      <SelectMenu
+        value={projectPath ?? ''}
+        options={projectSelectOptions}
+        ariaLabel={t('page.project')}
+        loading={projectOptionsLoading}
+        fallbackLabel={t('page.allProjects')}
+        loadingLabel={tCommon('state.loadingOptions')}
+        emptyLabel={tCommon('state.noOptions')}
+        onChange={(nextProjectPath) => onProjectPathChange(nextProjectPath || undefined)}
+      />
       <button
         type="button"
         className="secondary-button"
         onClick={openSettings}
         disabled={!readySnapshot}
       >
-        <Settings2 size={ICON_SIZE_SMALL} />
+        <Settings2 size={ICON_SIZE_SMALL} aria-hidden="true" />
         {t('page.analysisSettings')}
       </button>
     </div>
   );
 
   return (
-    <section className="cost-optimization-workspace">
-      <PageHeader
-        eyebrow={t('page.eyebrow')}
-        title={t('page.title')}
-        description={t('page.description')}
-        actions={headingActions}
-      />
+    <section className="aligned-workspace cost-optimization-workspace">
+      <header className="aligned-heading cost-page-heading">
+        <h1>{t('page.title')}</h1>
+        <span className="aligned-period">
+          <CalendarDays size={ICON_SIZE_SMALL} aria-hidden="true" />
+          {periodLabel}
+        </span>
+        {headingActions}
+      </header>
 
       {model.kind === 'loading' ? <LoadingSkeleton label={t('state.loadingTitle')} /> : null}
 

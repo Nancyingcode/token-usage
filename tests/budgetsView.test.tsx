@@ -35,7 +35,8 @@ describe('BudgetsView', () => {
     expect(markup).toContain('aria-controls="budget-panel-overview"');
     expect(markup).toContain('id="budget-panel-overview"');
     expect(markup).toContain('aria-labelledby="budget-tab-overview"');
-    expect(markup).toContain('class="page-header"');
+    expect(markup).toContain('<h1>Budget center</h1>');
+    expect(markup).not.toContain('Spending controls');
     expect(markup).toContain('class="accessible-tabs"');
     expect(markup).toContain('summary-card');
     expect(markup).toContain('future-model');

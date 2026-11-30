@@ -17,8 +17,16 @@ import type {
   SessionDiagnosisUnavailable,
 } from '../../shared/costOptimizationTypes';
 import { ICON_SIZE_SMALL } from '../constants/ui';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
-import { formatNumber, formatPercent, formatShortDateTime, formatUsd } from '../utils/formatters';
+import {
+  formatNumber,
+  formatTokenCount,
+  formatPercent,
+  formatShortDateTime,
+  formatUsd,
+} from '../utils/formatters';
+import type { TokenDisplayUnit } from '../utils/tokenDisplayPreference';
 import { getSessionDiagnosisBaselineDeviationKey } from '../utils/sessionDiagnosisBaseline';
 import SessionDiagnosisTimeline from './SessionDiagnosisTimeline';
 
@@ -92,18 +100,19 @@ const getEvidenceItems = (
   evidence: SessionDiagnosisEvidence,
   locale: 'en' | 'zh-CN',
   t: TFunction<'costOptimization'>,
-  compact: boolean
+  compact: boolean,
+  unit: TokenDisplayUnit
 ): EvidenceItem[] => {
   switch (evidence.kind) {
     case 'input-growth': {
       const items = [
         {
           label: t('diagnostics.evidence.earlyInput'),
-          value: formatNumber(evidence.earlyMedianTokens, locale),
+          value: formatTokenCount(evidence.earlyMedianTokens, locale, unit),
         },
         {
           label: t('diagnostics.evidence.lateInput'),
-          value: formatNumber(evidence.lateMedianTokens, locale),
+          value: formatTokenCount(evidence.lateMedianTokens, locale, unit),
         },
         {
           label: t('diagnostics.evidence.inputGrowthRatio'),
@@ -111,7 +120,7 @@ const getEvidenceItems = (
         },
         {
           label: t('diagnostics.evidence.absoluteInputGrowth'),
-          value: formatNumber(evidence.absoluteGrowthTokens, locale),
+          value: formatTokenCount(evidence.absoluteGrowthTokens, locale, unit),
         },
       ];
 
@@ -267,9 +276,10 @@ const getUnavailableCopy = (
 
 const DetectorCard: React.FC<{
   result: SessionDetectorResult;
+  unit: TokenDisplayUnit;
   locale: 'en' | 'zh-CN';
   t: TFunction<'costOptimization'>;
-}> = ({ result, locale, t }) => (
+}> = ({ result, locale, t, unit }) => (
   <article className={`session-diagnosis-detail-detector ${result.state}`}>
     <header>
       <strong>{t(CAUSE_KEYS[result.cause])}</strong>
@@ -278,7 +288,7 @@ const DetectorCard: React.FC<{
     {result.state === 'finding' ? (
       <>
         <FindingHeading finding={result} t={t} />
-        <EvidenceGrid items={getEvidenceItems(result.evidence, locale, t, false)} />
+        <EvidenceGrid items={getEvidenceItems(result.evidence, locale, t, false, unit)} />
         {result.baseline ? (
           <dl className="session-diagnosis-detail-baseline">
             <div>
@@ -307,6 +317,7 @@ const SessionDiagnosisDetailView: React.FC<SessionDiagnosisDetailProps> = ({ det
   const { t, i18n } = useTranslation('costOptimization');
   const { t: tCommon } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const displayName = getSessionDisplayName(detail);
   const primaryFinding =
     detail.summary.primaryFinding === undefined
@@ -349,7 +360,7 @@ const SessionDiagnosisDetailView: React.FC<SessionDiagnosisDetailProps> = ({ det
         <dl className="session-diagnosis-detail-metrics">
           <div>
             <dt>{t('diagnostics.list.totalTokens')}</dt>
-            <dd>{formatNumber(detail.summary.totalTokens, locale)}</dd>
+            <dd>{formatTokenCount(detail.summary.totalTokens, locale, unit)}</dd>
           </div>
           <div>
             <dt>{costLabel}</dt>
@@ -400,7 +411,9 @@ const SessionDiagnosisDetailView: React.FC<SessionDiagnosisDetailProps> = ({ det
         {primaryFinding ? (
           <>
             <FindingHeading finding={primaryFinding} t={t} />
-            <EvidenceGrid items={getEvidenceItems(primaryFinding.evidence, locale, t, true)} />
+            <EvidenceGrid
+              items={getEvidenceItems(primaryFinding.evidence, locale, t, true, unit)}
+            />
           </>
         ) : (
           <p>{t('diagnostics.state.unresolved')}</p>
@@ -419,7 +432,7 @@ const SessionDiagnosisDetailView: React.FC<SessionDiagnosisDetailProps> = ({ det
             {otherFindings.map((finding) => (
               <article key={finding.cause}>
                 <FindingHeading finding={finding} t={t} />
-                <EvidenceGrid items={getEvidenceItems(finding.evidence, locale, t, true)} />
+                <EvidenceGrid items={getEvidenceItems(finding.evidence, locale, t, true, unit)} />
               </article>
             ))}
           </div>
@@ -432,7 +445,7 @@ const SessionDiagnosisDetailView: React.FC<SessionDiagnosisDetailProps> = ({ det
         <h3>{t('diagnostics.detail.detectorResults')}</h3>
         <div>
           {detail.detectors.map((result) => (
-            <DetectorCard key={result.cause} result={result} locale={locale} t={t} />
+            <DetectorCard key={result.cause} result={result} locale={locale} t={t} unit={unit} />
           ))}
         </div>
       </section>

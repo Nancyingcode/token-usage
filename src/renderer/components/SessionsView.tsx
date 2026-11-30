@@ -33,7 +33,6 @@ import {
   type SessionDiagnosisCauseFilter,
 } from '../utils/sessionListFilters';
 import {
-  DEFAULT_SESSION_PAGE_SIZE,
   loadSessionPageSizePreference,
   saveSessionPageSizePreference,
   SESSION_PAGE_SIZE_OPTIONS,
@@ -104,11 +103,6 @@ export const ProjectFilterChip: React.FC<ProjectFilterChipProps> = ({
   </button>
 );
 
-const loadInitialPageSize = (): SessionPageSize =>
-  typeof window === 'undefined'
-    ? DEFAULT_SESSION_PAGE_SIZE
-    : loadSessionPageSizePreference(window.localStorage);
-
 const SessionsView: React.FC<SessionsViewProps> = ({
   sessions,
   dateRange,
@@ -134,7 +128,7 @@ const SessionsView: React.FC<SessionsViewProps> = ({
   const id = React.useId();
   const filtersId = `${id}-filters`;
   const scaleId = `${id}-scale`;
-  const [pageSize, setPageSize] = React.useState<SessionPageSize>(loadInitialPageSize);
+  const [pageSize, setPageSize] = React.useState<SessionPageSize>(loadSessionPageSizePreference);
   const [currentPage, setCurrentPage] = React.useState(1);
   const [resultGroup, advanceResultGroup] = React.useReducer((group: number) => group + 1, 0);
   const diagnosisBySource = React.useMemo(
@@ -270,7 +264,7 @@ const SessionsView: React.FC<SessionsViewProps> = ({
     setCurrentPage(1);
 
     if (typeof window !== 'undefined') {
-      saveSessionPageSizePreference(nextPageSize, window.localStorage);
+      saveSessionPageSizePreference(nextPageSize);
     }
   };
 

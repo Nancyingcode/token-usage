@@ -1,23 +1,53 @@
+/**
+ * @file 预算总览提醒
+ * @description 将阈值提醒与触发策略关联，同屏展示缺少价格的模型和补价操作。
+ */
 import React from 'react';
-import { AlertTriangle, CircleDollarSign, X } from 'lucide-react';
+import { CircleAlert, Tag, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { BudgetAlert, UnpricedModelSummary } from '../../shared/budgetTypes';
-import { ICON_SIZE_SMALL } from '../constants/ui';
+import type {
+  BudgetAlert,
+  BudgetPolicyStatus,
+  UnpricedModelSummary,
+} from '../../shared/budgetTypes';
+import { getProjectName } from '../../shared/usageMath';
+import { ICON_SIZE_LARGE, ICON_SIZE_SMALL } from '../constants/ui';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
-import { formatNumber } from '../utils/formatters';
+import { formatTokenCount } from '../utils/formatters';
 
 interface BudgetAlertBannerProps {
   alerts: BudgetAlert[];
+  statuses: BudgetPolicyStatus[];
   unpricedModels: UnpricedModelSummary[];
   onDismiss: (alertId: string) => void;
-  onAddPrice?: (modelId: string) => void;
+  onAddPrice: (modelId: string) => void;
 }
 
-const getAlertClassName = (alert: BudgetAlert): string =>
-  alert.severity === 'warning' ? 'budget-alert warning' : 'budget-alert danger';
+interface AlertRowProps {
+  icon: LucideIcon;
+  tone: 'warning' | 'danger' | 'neutral';
+  title: string;
+  detail: string;
+  action?: React.ReactNode;
+}
+
+const AlertRow: React.FC<AlertRowProps> = ({ icon: Icon, tone, title, detail, action }) => (
+  <li className="budget-notice">
+    <span className={`budget-notice-icon ${tone}`} aria-hidden="true">
+      <Icon size={ICON_SIZE_LARGE} />
+    </span>
+    <div className="budget-notice-copy">
+      <strong>{title}</strong>
+      <span>{detail}</span>
+    </div>
+    {action}
+  </li>
+);
 
 const BudgetAlertBanner: React.FC<BudgetAlertBannerProps> = ({
   alerts,
+  statuses,
   unpricedModels,
   onDismiss,
   onAddPrice,
@@ -25,69 +55,84 @@ const BudgetAlertBanner: React.FC<BudgetAlertBannerProps> = ({
   const { t, i18n } = useTranslation('budgets');
   const { t: tCommon } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
-  const showUnpricedAlert = unpricedModels.length > 0;
+  const { unit } = useTokenDisplay();
+  const policies = new Map(statuses.map(({ policy }) => [policy.id, policy]));
+  const hasNotices = alerts.length > 0 || unpricedModels.length > 0;
+  const headingId = React.useId();
 
   return (
-    <div className="budget-alert-stack" aria-label={t('alerts.label')}>
-      {alerts.map((alert) => {
-        const metric = t(`alerts.metric.${alert.metric}`);
-        const period = t(`period.${alert.period}`);
-
-        return (
-          <div className={getAlertClassName(alert)} key={alert.id}>
-            <AlertTriangle size={ICON_SIZE_SMALL} />
-            <div>
-              <strong>
-                {t('alerts.reached', {
-                  metric,
+    <section className="budget-notices" aria-labelledby={headingId}>
+      <h2 id={headingId}>{t('alerts.label')}</h2>
+      {hasNotices ? (
+        <ul>
+          {alerts.map((alert) => {
+            const policy = policies.get(alert.policyId);
+            const projectPath = policy?.scope === 'project' ? policy.projectPath : undefined;
+            const scope = projectPath
+              ? getProjectName(projectPath)
+              : policy && t(`scope.${policy.scope}`);
+            const target = policy?.modelTarget;
+            let modelName: string | undefined;
+            if (target?.kind === 'model') {
+              modelName = target.modelId;
+            } else if (target?.kind === 'unknown') {
+              modelName = t('drawer.unknownModel');
+            }
+            const period = t('alerts.periodBudget', { period: t(`period.${alert.period}`) });
+            const detail = [scope, period, modelName].filter(Boolean).join(' · ');
+            const isWarning = alert.severity === 'warning';
+            return (
+              <AlertRow
+                key={alert.id}
+                icon={isWarning ? TriangleAlert : CircleAlert}
+                tone={isWarning ? 'warning' : 'danger'}
+                title={t('alerts.reached', {
+                  metric: t(`alerts.metric.${alert.metric}`),
                   thresholdPercent: alert.thresholdPercent,
                 })}
-              </strong>
-              <span>{t('alerts.periodBudget', { period })}</span>
-            </div>
-            <button
-              type="button"
-              className="icon-button quiet"
-              title={t('alerts.dismiss')}
-              aria-label={t('alerts.dismiss')}
-              onClick={() => onDismiss(alert.id)}
-            >
-              <X size={ICON_SIZE_SMALL} />
-            </button>
-          </div>
-        );
-      })}
-      {showUnpricedAlert ? (
-        <div className="budget-alert neutral unpriced-alert">
-          <CircleDollarSign size={ICON_SIZE_SMALL} />
-          <div>
-            <strong>{t('alerts.unpricedModels')}</strong>
-            {unpricedModels.map(({ modelId, totalTokens }) => {
-              const canAddPrice = Boolean(modelId && onAddPrice);
-              return (
-                <span className="unpriced-alert-row" key={modelId ?? 'unknown-model'}>
-                  <span>
-                    {t('alerts.unpricedTokens', {
-                      model: modelId ?? tCommon('value.unknownModel'),
-                      tokens: formatNumber(totalTokens, locale),
-                    })}
-                  </span>
-                  {canAddPrice ? (
-                    <button
-                      type="button"
-                      className="secondary-button compact-button"
-                      onClick={() => onAddPrice?.(modelId ?? '')}
-                    >
-                      {t('alerts.addPrice')}
-                    </button>
-                  ) : null}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-    </div>
+                detail={detail}
+                action={
+                  <button
+                    type="button"
+                    className="icon-button budget-dismiss"
+                    aria-label={t('alerts.dismiss')}
+                    title={t('alerts.dismiss')}
+                    onClick={() => onDismiss(alert.id)}
+                  >
+                    <X size={ICON_SIZE_SMALL} aria-hidden="true" />
+                  </button>
+                }
+              />
+            );
+          })}
+          {unpricedModels.map(({ modelId, totalTokens }) => (
+            <AlertRow
+              key={modelId === undefined ? 'missing-model' : `model-${modelId}`}
+              icon={Tag}
+              tone="neutral"
+              title={t('alerts.unpricedModels')}
+              detail={t('alerts.unpricedTokens', {
+                model: modelId ?? tCommon('value.unknownModel'),
+                tokens: formatTokenCount(totalTokens, locale, unit),
+              })}
+              action={
+                modelId ? (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => onAddPrice(modelId)}
+                  >
+                    {t('alerts.addPrice')}
+                  </button>
+                ) : null
+              }
+            />
+          ))}
+        </ul>
+      ) : (
+        <p role="status">{t('alerts.none')}</p>
+      )}
+    </section>
   );
 };
 

@@ -3,13 +3,14 @@
  * @file 会话诊断时间线测试
  * @description 验证分轨语义、键盘可达性与边界数据几何稳定性。
  */
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import SessionDiagnosisTimeline, {
   buildSessionDiagnosisTimelineGeometry,
 } from '../src/renderer/components/SessionDiagnosisTimeline';
+import { TokenDisplayProvider } from '../src/renderer/components/TokenDisplayProvider';
 import { makeDiagnosisTimelinePoints } from './helpers/sessionDiagnosisFixtures';
 import { createTestI18n, renderWithI18n } from './helpers/renderWithI18n';
 
@@ -54,6 +55,41 @@ describe('session diagnosis timeline', () => {
 
     expect(inputPoint.tabIndex).toBe(0);
     expect(modelSwitch.tabIndex).toBe(0);
+  });
+
+  it('pairs abbreviated token readings with the original count on timeline points', () => {
+    localStorage.setItem('codex-token-usage.token-display-unit', 'international');
+    try {
+      render(
+        <I18nextProvider i18n={createTestI18n('en')}>
+          <TokenDisplayProvider>
+            <SessionDiagnosisTimeline
+              points={makeDiagnosisTimelinePoints()}
+              invalidPointCount={0}
+            />
+          </TokenDisplayProvider>
+        </I18nextProvider>
+      );
+      const point = screen.getByRole('img', { name: /^Input tokens, 4K \(4,000\),/ });
+      expect(point.tabIndex).toBe(0);
+      fireEvent.focus(point);
+      const label = screen.getByRole('tooltip');
+      expect(label?.textContent).toContain('4K (4,000)');
+      expect(Number(label?.getAttribute('x'))).toBeGreaterThan(Number(point.getAttribute('cx')));
+      const lastPoint = screen.getByRole('img', { name: /^Input tokens, 16K \(16,000\),/ });
+      fireEvent.mouseEnter(lastPoint);
+      const lastLabel = screen.getByRole('tooltip');
+      expect(lastLabel.textContent).toContain('16K (16,000)');
+      expect(Number(lastLabel.getAttribute('x'))).toBeLessThan(
+        Number(lastPoint.getAttribute('cx'))
+      );
+      fireEvent.mouseLeave(lastPoint);
+      expect(screen.getByRole('tooltip').textContent).toContain('4K (4,000)');
+      fireEvent.blur(point);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    } finally {
+      localStorage.removeItem('codex-token-usage.token-display-unit');
+    }
   });
 
   it.each([

@@ -11,6 +11,7 @@ const { checkRendererMotion } = require('./check-renderer-motion.cjs');
 
 const WORKSPACE = resolve(__dirname, '..');
 const checkMotion = process.argv.includes('--motion');
+const checkWorkspaces = process.argv.includes('--workspaces');
 const TEMP_PREFIX = 'token-usage-layout-';
 const MIN_PLOT_HEIGHT = 190;
 const COMPACT_PANEL_MAX_HEIGHT = 92;
@@ -274,7 +275,7 @@ const runElectron = async () => {
     return { plot: box('.trend-chart-plot'), chart: box('.chart-panel'), calendar: box('.activity-panel'),
       navGroupType: [navGroupStyle.fontSize, navGroupStyle.fontWeight, navGroupStyle.letterSpacing],
       headingType: [headingStyle.fontSize, headingStyle.letterSpacing],
-      axisType: tickType('.trend-y-axis text'), dateType: tickType('.trend-x-axis text'),
+      axisType: tickType('.trend-y-axis text'), gutterType: tickType('.trend-axis-gutter span'),
       chartBackground: getComputedStyle(document.querySelector('.chart-panel')).backgroundColor,
       tickLabels, gridY, peak: box('.trend-peak-label'),
       peakColor: getComputedStyle(document.querySelector('.trend-peak-label')).fill,
@@ -408,12 +409,12 @@ const runElectron = async () => {
       const notice = document.querySelector('.pricing-quality-notice');
       if (!notice) return null;
       const heading = document.querySelector('.page-header');
-      const subtitle = heading.querySelector('.page-header-copy > p');
+      const metrics = document.querySelector('.overview-summary .metric-grid');
       const summary = notice.querySelector('summary');
       const { x, y, width, height } = summary.getBoundingClientRect();
       return {
         heading: heading.getBoundingClientRect().toJSON(),
-        subtitle: subtitle.getBoundingClientRect().toJSON(),
+        metrics: metrics.getBoundingClientRect().toJSON(),
         box: notice.getBoundingClientRect().toJSON(),
         summary: summary.textContent,
         open: notice.open,
@@ -428,42 +429,41 @@ const runElectron = async () => {
     const previousResizeErrors = resizeLoopErrors;
     const evaluate = (fn, ...args) =>
       window.webContents.executeJavaScript(
-        `(${fn.toString()})(document.querySelector('.overview-grid > .metric-grid'), ...${JSON.stringify(args)})`
+        `(${fn.toString()})(document, ...${JSON.stringify(args)})`
       );
     const settleLayout = () =>
       evaluate(
-        (grid) =>
+        (doc) =>
           new Promise((resolve) =>
-            grid.ownerDocument.defaultView.requestAnimationFrame(() =>
-              grid.ownerDocument.defaultView.requestAnimationFrame(resolve)
+            doc.defaultView.requestAnimationFrame(() =>
+              doc.defaultView.requestAnimationFrame(resolve)
             )
           )
       );
     // 只改变展示输入和容器宽度，复用同一组生产卡片来验证字体交换或数值更新后的重排。
-    const previousValue = await evaluate((grid) => {
-      const value = grid.querySelector('.metric-readout strong');
+    const previousValue = await evaluate((doc) => {
+      const value = doc.querySelector('.metric-readout strong');
       const previous = value.textContent;
       value.textContent = 'US$11,874.2664';
       return previous;
     });
     const readLayout = () =>
-      evaluate((grid) => {
-        const cards = [...grid.querySelectorAll('.metric-card')];
+      evaluate((doc) => {
+        const cards = [...doc.querySelectorAll('.overview-summary .metric-card')];
         const readout = cards[0].querySelector('.metric-readout');
         return {
           columns: cards.filter((card) => card.offsetTop === cards[0].offsetTop).length,
           hiddenWidth: readout.scrollWidth - readout.clientWidth,
           scrollLeft: readout.scrollLeft,
-          focused:
-            grid.ownerDocument.activeElement === readout && readout.matches(':focus-visible'),
+          focused: doc.activeElement === readout && readout.matches(':focus-visible'),
         };
       });
     await settleLayout();
     const wide = await readLayout();
     assert.equal(wide.columns, 4, 'Long cost should borrow space from adjacent metrics');
     assert.equal(wide.hiddenWidth, 0, 'Long cost should fit without scrolling in a wide row');
-    const stressOriginals = await evaluate((grid) => {
-      const cards = [...grid.querySelectorAll('.metric-card')];
+    const stressOriginals = await evaluate((doc) => {
+      const cards = [...doc.querySelectorAll('.overview-summary .metric-card')];
       const readouts = cards.map((card) => card.querySelector('.metric-readout strong'));
       const originals = readouts.map((readout) => readout.textContent);
       const values = ['US$1,234,567.1234', '47,091,200', '1,811,200', '11'];
@@ -473,8 +473,8 @@ const runElectron = async () => {
       return originals;
     });
     await settleLayout();
-    const stressPositions = await evaluate((grid) =>
-      [...grid.querySelectorAll('.metric-card')].map((card) => {
+    const stressPositions = await evaluate((doc) =>
+      [...doc.querySelectorAll('.overview-summary .metric-card')].map((card) => {
         const { top, left } = card.getBoundingClientRect();
         return { top, left };
       })
@@ -494,18 +494,12 @@ const runElectron = async () => {
       ['4', '2,2', '1,1,1,1'].includes([...rowCounts.values()].join(',')),
       'Long cost should reflow into complete rows'
     );
-    await evaluate((grid, values) => {
-      grid.querySelectorAll('.metric-readout strong').forEach((readout, index) => {
+    await evaluate((doc, values) => {
+      doc.querySelectorAll('.overview-summary .metric-readout strong').forEach((readout, index) => {
         readout.textContent = values[index];
       });
-      grid.style.inlineSize = '10rem';
-      const before = grid.ownerDocument.createElement('button');
-      before.textContent = 'Before metrics';
-      const after = grid.ownerDocument.createElement('button');
-      after.textContent = 'After metrics';
-      grid.before(before);
-      grid.after(after);
-      before.focus({ preventScroll: true });
+      doc.querySelector('.overview-summary').style.inlineSize = '10rem';
+      [...doc.querySelectorAll('.nav-list button')].at(-1).focus();
     }, stressOriginals);
     await settleLayout();
     const narrow = await readLayout();
@@ -527,21 +521,18 @@ const runElectron = async () => {
       'Last digit is unreachable'
     );
     await pressKey(TAB_KEY);
-    const focusedAfterGrid = () =>
-      evaluate((grid) => grid.ownerDocument.activeElement === grid.nextElementSibling);
-    assert.ok(await focusedAfterGrid(), 'Tab cannot leave the value');
-    await evaluate((grid, value) => {
-      grid.querySelector('.metric-readout strong').textContent = value;
-      grid.style.removeProperty('inline-size');
-      grid.previousElementSibling.focus({ preventScroll: true });
+    assert.ok(!(await readLayout()).focused, 'Tab cannot leave the value');
+    await evaluate((doc, value) => {
+      doc.querySelector('.metric-readout strong').textContent = value;
+      doc.querySelector('.overview-summary').style.removeProperty('inline-size');
+      [...doc.querySelectorAll('.nav-list button')].at(-1).focus();
     }, previousValue);
     await settleLayout();
     await pressKey(TAB_KEY);
-    assert.ok(await focusedAfterGrid(), 'Fitting values added a Tab stop');
-    await evaluate((grid) => {
-      grid.previousElementSibling.remove();
-      grid.nextElementSibling.remove();
-    });
+    assert.ok(
+      await evaluate((doc) => doc.activeElement.matches('.pricing-quality-notice summary')),
+      'Fitting values added a Tab stop'
+    );
     assert.equal(resizeLoopErrors, previousResizeErrors, 'Resizing metric cards caused a loop');
   };
   const savePricingScreenshot = async (label, notice) => {
@@ -559,10 +550,10 @@ const runElectron = async () => {
     const copy = PARTIAL_PRICING_COPY[fixture.locale];
     const closed = await measurePricingNotice();
     assert.ok(closed?.summary.includes(copy.title), `${label}: partial pricing notice is missing`);
-    const gap = closed.box.top - closed.subtitle.bottom;
+    const gap = closed.box.top - closed.metrics.bottom;
     assert.ok(
       gap >= 0 && gap <= MAX_PRICING_NOTICE_GAP,
-      `${label}: overview subtitle-to-pricing notice gap is ${gap}px`
+      `${label}: overview metrics-to-pricing notice gap is ${gap}px`
     );
     const unpricedTokens = EXPECTED_UNPRICED_TOKENS[fixture.range ?? 'default'];
     const count = new Intl.NumberFormat(fixture.locale).format(unpricedTokens);
@@ -657,8 +648,11 @@ const runElectron = async () => {
     await saveScreenshot(`${label}-activity`);
   };
   try {
-    if (checkMotion) {
-      await checkRendererMotion(window, directory, pressKey);
+    if (checkMotion || checkWorkspaces) {
+      await checkRendererMotion(window, directory, pressKey, saveScreenshot, {
+        workspacesOnly: checkWorkspaces,
+        checkTextContrast,
+      });
       return;
     }
     for (const fixture of CASES) {
@@ -704,8 +698,7 @@ const runElectron = async () => {
       const label = `${fixture.width}x${fixture.height}-${fixture.locale}-${fixture.theme}-${fixture.scenario}${rangeSuffix}${pricingSuffix}`;
       const closed = await measure();
       checkMetricCards(closed.metricCards, fixture, label);
-      assert.deepEqual(closed.dateType, closed.axisType, `${label}: axis typography`);
-      assert.deepEqual(closed.axisType.slice(1), ['10px', 'tabular-nums'], label);
+      assert.deepEqual(closed.gutterType, closed.axisType, `${label}: Y-axis measurement font`);
       if (fixture.metricColumns) {
         assert.deepEqual(closed.navGroupType, ['12px', '600', 'normal'], label);
         assert.deepEqual(
@@ -806,7 +799,8 @@ const main = async () => {
     if (screenshots) {
       await mkdir(screenshots, { recursive: true });
     }
-    const fixtureName = checkMotion ? 'rendererMotionFixture.tsx' : 'compressedLayoutFixture.tsx';
+    const useAppFixture = checkMotion || checkWorkspaces;
+    const fixtureName = useAppFixture ? 'rendererMotionFixture.tsx' : 'compressedLayoutFixture.tsx';
     await require('esbuild').build({
       entryPoints: {
         fixture: join(WORKSPACE, 'tests/nodeHelpers', fixtureName),
@@ -826,13 +820,15 @@ const main = async () => {
       : '*,*::before,*::after {animation:none !important;transition:none !important;}';
     await writeFile(
       join(directory, 'index.html'),
-      `<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="global.css"><style>${staticStyles}</style></head><body><div id="root"></div><script>window.addEventListener('error', (event) => console.error(event.message));</script><script src="fixture.js"></script></body></html>`
+      `<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="global.css">${useAppFixture ? '<link rel="stylesheet" href="fixture.css">' : ''}<style>${staticStyles}</style></head><body><div id="root"></div><script>window.addEventListener('error', (event) => console.error(event.message));</script><script src="fixture.js"></script></body></html>`
     );
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     await new Promise((resolveExit, rejectExit) => {
       const args = [__filename, '--electron', directory, screenshots];
-      if (checkMotion) {
+      if (checkWorkspaces) {
+        args.push('--workspaces');
+      } else if (checkMotion) {
         args.push('--motion');
       }
       const child = spawn(require('electron'), args, {

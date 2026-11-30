@@ -20,12 +20,14 @@ const SPACE = { key: ' ', code: 'Space', text: ' ', windowsVirtualKeyCode: 32 };
 const ESCAPE = { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 };
 const BACKSPACE = { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 };
 const DOWN = { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 };
+const RIGHT = { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 };
 const HOME = { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 };
 const END = { key: 'End', code: 'End', windowsVirtualKeyCode: 35 };
 const WEEK = '.period-toggle--overview button:nth-child(2)';
 const MONTH = '.period-toggle--overview button:nth-child(3)';
 const CUSTOM = '.period-toggle--overview [aria-haspopup="dialog"]';
 const DATE_MENU = '.overview-period-menu .select-menu-trigger';
+const TOKEN_UNIT_MENU = '.toolbar-token-units .select-menu-trigger';
 const DATE_DIALOG = '.date-range-dialog[open]';
 const ROW_DETAILS = '.usage-row-details > summary';
 const SESSION_DETAILS = '.session-row-toggle';
@@ -57,7 +59,13 @@ const withinTimeout = async (operation, description) => {
   }
 };
 
-const checkRendererMotion = async (browserWindow, directory, pressKey) => {
+const checkRendererMotion = async (
+  browserWindow,
+  directory,
+  pressKey,
+  saveScreenshot,
+  { workspacesOnly, checkTextContrast }
+) => {
   const { webContents } = browserWindow;
   const evaluate = (fn, ...args) =>
     withinTimeout(
@@ -168,6 +176,169 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
     await paint();
     await assertFocused(`${DATE_DIALOG} input`);
   };
+
+  if (workspacesOnly) {
+    const fitsCanvas = () =>
+      evaluate(() => {
+        const main = document.querySelector('main');
+        return (
+          main.scrollWidth <= main.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= window.innerWidth + 1
+        );
+      });
+    for (const [size, locale, theme] of [
+      [DEFAULT_SESSION_WINDOW, 'zh-CN', 'mint-light'],
+      [OVERVIEW_WINDOW, 'zh-CN', 'mint-light'],
+      [COMPACT_WINDOW, 'en', 'ocean-dark'],
+    ]) {
+      await openOverview(size, locale, theme, 'reduce', 'workspaces');
+      const totalText = () =>
+        evaluate(
+          () =>
+            document.querySelector('.overview-summary .metric-card:nth-child(2) strong').textContent
+        );
+      const fullTotal = await totalText();
+      assert.match(fullTotal, /^[\d,]+$/);
+      for (const [selection, expectedSuffix] of [
+        [END, 'M'],
+        [HOME, '万'],
+        [HOME, ''],
+      ]) {
+        await focus(TOKEN_UNIT_MENU);
+        await key(ENTER);
+        await waitFor(MENU_OPTIONS);
+        await key(selection);
+        if (expectedSuffix === '万') await key(DOWN);
+        await key(ENTER);
+        await paint();
+        await assertFocused(TOKEN_UNIT_MENU);
+        const displayed = await totalText();
+        if (expectedSuffix) assert.ok(displayed.endsWith(expectedSuffix), displayed);
+        else assert.equal(displayed, fullTotal);
+        const fits = await evaluate(() => {
+          const panel = document.querySelector('.chart-panel').getBoundingClientRect();
+          const ticks = [...document.querySelectorAll('.trend-y-axis text')];
+          const actions = document.querySelector('.toolbar-actions').getBoundingClientRect();
+          const status = document.querySelector('.toolbar-title').getBoundingClientRect();
+          const controls = document.querySelector('.window-controls').getBoundingClientRect();
+          return (
+            ticks.length > 0 &&
+            ticks.every((tick) => tick.getBoundingClientRect().left >= panel.left) &&
+            actions.left >= status.right - 1 &&
+            actions.right <= controls.left + 1
+          );
+        });
+        assert.ok(fits, `${size} / ${locale} / ${displayed}: clipped ticks or toolbar controls`);
+      }
+      await navigate('sessions');
+      await waitFor('.sessions-heading h1');
+      if (size === DEFAULT_SESSION_WINDOW) {
+        await click(SESSION_DETAILS);
+        await waitFor('.session-effort-table tbody th');
+        const model = await evaluate(() => {
+          const cell = document.querySelector('.session-effort-table tbody th');
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return {
+            name: cell.textContent,
+            lines: range.getClientRects().length,
+            width: cell.clientWidth - parseFloat(getComputedStyle(cell).paddingInlineEnd),
+          };
+        });
+        assert.equal(model.name, 'codex-preview-2026-11-18');
+        assert.ok(model.width >= 200 && model.lines === 1, `Model cell: ${JSON.stringify(model)}`);
+        await click(SESSION_DETAILS);
+      }
+      const themeColors = await evaluate(() =>
+        [
+          ['.sidebar-brand strong', '.sidebar'],
+          ['.nav-item.active', '.nav-item.active'],
+          [
+            '.title-bar-toolbar .period-toggle button.active',
+            '.title-bar-toolbar .period-toggle button.active',
+          ],
+        ].map(([textSelector, backgroundSelector]) => [
+          getComputedStyle(document.querySelector(textSelector)).color,
+          getComputedStyle(document.querySelector(backgroundSelector)).backgroundColor,
+          textSelector,
+        ])
+      );
+      for (const [color, background, part] of themeColors) {
+        checkTextContrast(color, background, `${theme} ${part}`);
+      }
+      const sessionPeriod = await evaluate(
+        () => document.querySelector('.sessions-period').textContent
+      );
+      const headingPosition = () =>
+        evaluate(() => {
+          const title = document.querySelector('main h1');
+          return [title.getBoundingClientRect().left, getComputedStyle(title).fontSize];
+        });
+      const reference = await headingPosition();
+      for (const [view, ready, tabCount] of [
+        ['performance', '.performance-detail-panel', 4],
+        ['costOptimization', '.cost-optimization-results', 6],
+        ['budgets', '.budget-overview-workspace', 3],
+        ['settings', 'main input[type="radio"]:checked', 0],
+      ]) {
+        await navigate(view);
+        await waitFor(ready);
+        await waitFor('.aligned-heading h1');
+        await evaluate(() => document.querySelector('main').scrollTo(0, 0));
+        await paint();
+        const label = `${view}-${size[0]}-${locale}`;
+        assert.deepEqual(await headingPosition(), reference, `${label} heading alignment`);
+        if (view === 'performance' || view === 'costOptimization') {
+          assert.equal(
+            await evaluate(() => document.querySelector('.aligned-period').textContent),
+            sessionPeriod,
+            label
+          );
+        }
+        assert.ok(await fitsCanvas(), `${label} overflows horizontally`);
+        await saveScreenshot(label);
+        if (view === 'settings') {
+          const radio = 'main input[type="radio"]:checked';
+          const before = await evaluate(
+            (selector) => document.querySelector(selector).value,
+            radio
+          );
+          await focus(radio);
+          await key(RIGHT);
+          await waitForCondition(
+            'keyboard theme selection',
+            (selector, previous) => {
+              const selected = document.querySelector(selector);
+              return (
+                selected === document.activeElement &&
+                selected.value !== previous &&
+                document.documentElement.dataset.theme === selected.value
+              );
+            },
+            radio,
+            before
+          );
+        }
+        const tabIds = await evaluate(() =>
+          [...document.querySelectorAll('main [role="tablist"] > [role="tab"]')].map(
+            (tab) => tab.id
+          )
+        );
+        assert.equal(tabIds.length, tabCount, label);
+        if (tabIds.length) {
+          await focus(`#${tabIds[0]}`);
+          for (const id of tabIds.slice(1)) {
+            await key(RIGHT);
+            await waitFor(`[role="tabpanel"][aria-labelledby="${id}"]`);
+            await assertFocused(`#${id}`);
+            assert.ok(await fitsCanvas(), `${label} / ${id} overflows horizontally`);
+          }
+        }
+      }
+    }
+    webContents.debugger.detach();
+    return;
+  }
   const editDates = (valid) =>
     evaluate((isValid) => {
       const { today, yesterday } = window.motionFixture;
@@ -199,7 +370,60 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
       ];
     }, DATE_DIALOG);
 
+  const weekBounds = () =>
+    evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const panel = box('.activity-panel');
+      return [
+        '.activity-window-toggle',
+        '.activity-week-days',
+        '.activity-week-summary .activity-legend',
+      ].map((selector) => {
+        const item = box(selector);
+        return [item.x - panel.x, item.y - panel.y, item.width, item.height];
+      });
+    });
+  for (const size of [DEFAULT_SESSION_WINDOW, OVERVIEW_WINDOW]) {
+    await openOverview(size, 'zh-CN', 'mint-light', 'reduce', 'overview-week');
+    const toggle = '.activity-window-toggle';
+    const before = await weekBounds();
+    assert.ok(
+      await evaluate(() =>
+        Array.from(document.querySelectorAll('.overview-summary .metric-copy strong')).every(
+          (amount) =>
+            amount.getBoundingClientRect().height <=
+            parseFloat(getComputedStyle(amount).lineHeight) + 1
+        )
+      ),
+      'Overview metric values should fit on one line in the weekly fixture'
+    );
+    assert.equal(await evaluate(() => document.querySelectorAll('.activity-week-day').length), 7);
+    assert.equal(await evaluate(() => document.querySelector('.activity-grid') === null), true);
+    await saveScreenshot(`overview-${size[0]}-week`);
+    await focus(toggle);
+    await key(ENTER);
+    await waitFor('.activity-grid');
+    assert.deepEqual(await weekBounds(), before);
+    assert.equal(
+      await evaluate(() => document.querySelector('.activity-grid').children.length),
+      371
+    );
+    await assertFocused(toggle);
+    await evaluate(() =>
+      document.querySelector('.activity-panel').scrollIntoView({ block: 'end' })
+    );
+    await saveScreenshot(`overview-${size[0]}-53-weeks`);
+    await key(SPACE);
+    await assertFocused(toggle);
+    assert.deepEqual(await weekBounds(), before);
+  }
+
   await openOverview(OVERVIEW_WINDOW, 'en', 'mint-light', 'no-preference');
+  await waitForCondition('overview entrance animation', () =>
+    window.motionFixture.motionStarts.some(
+      (event) => event.name === 'view-enter' && event.target?.includes('page-stack--overview')
+    )
+  );
   const pageStarts = (await starts('view-enter')).filter((item) =>
     item.target?.includes('page-stack--overview')
   );
@@ -330,11 +554,6 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
         const summary = toggle.closest('[role="row"]');
         const row = document.getElementById(toggle.getAttribute('aria-controls'));
         const details = row?.querySelector('.session-execution-details');
-        const modelCell = details?.querySelector('.session-effort-table tbody th');
-        const modelRange = document.createRange();
-        if (modelCell) modelRange.selectNodeContents(modelCell);
-        const modelLines = new Set(Array.from(modelRange.getClientRects(), (rect) => rect.top))
-          .size;
         const effort = details?.querySelector('.session-effort-panel').getBoundingClientRect();
         const fast = details?.querySelector('.session-fast-shares').getBoundingClientRect();
         const bounds = row?.getBoundingClientRect();
@@ -354,8 +573,7 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
             effort && fast && fast.left >= effort.right && fast.top === effort.top
           ),
           stacked: Boolean(effort && fast && fast.top >= effort.bottom),
-          model: modelCell?.innerText,
-          modelLines,
+          model: details?.querySelector('.session-effort-table tbody th')?.innerText,
           effort: details?.querySelector('.session-effort-table tbody td')?.innerText,
           shares: shares.map((share) => share.querySelector('strong').innerText),
           fieldVisibility: Boolean(
@@ -373,8 +591,7 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
       assert.equal(state.wideColumns, !compact);
       assert.equal(state.sideBySide, !compact);
       assert.equal(state.stacked, compact);
-      assert.equal(state.model, 'codex-preview-2026-11-18');
-      if (!compact) assert.equal(state.modelLines, 1, 'The full model ID should fit on one line');
+      assert.equal(state.model, 'motion-test');
       assert.equal(state.effort, 'ultra');
       assert.deepEqual(state.shares, ['100.00%', '100.00%']);
       assert.equal(state.fieldVisibility, false);
@@ -425,6 +642,9 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
   };
 
   const verifyProjectRow = async (reduced) => {
+    const sessionRange = await evaluate(
+      () => document.querySelector('.sessions-period').textContent
+    );
     resize(OVERVIEW_WINDOW);
     await navigate('projects');
     await waitFor(ROW_DETAILS);
@@ -436,6 +656,9 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
         const details = summary.closest('details');
         const arrow = getComputedStyle(summary.querySelector('svg'));
         const fields = details.querySelector('.usage-row-details-fields');
+        const table = summary.closest('table');
+        const headers = [...table.tHead.rows[0].cells];
+        const main = table.closest('main');
         return {
           open: details.open,
           focused: document.activeElement === summary,
@@ -444,22 +667,35 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
           duration: arrow.transitionDuration,
           direction: arrow.transform,
           fieldsDuration: getComputedStyle(fields).transitionDuration,
+          visibleColumns: headers.filter((header) => header.checkVisibility()).length,
+          pathVisible: summary.querySelector('small').checkVisibility(),
+          fits: main.scrollWidth <= main.clientWidth + 1,
         };
       }, ROW_DETAILS);
     await key(ENTER);
     await paint();
     const opened = await readDetails();
     assert.ok(opened.open && opened.focused && opened.visible);
+    assert.ok(opened.fits);
+    assert.equal(opened.visibleColumns, 3);
+    assert.equal(opened.pathVisible, false);
+    assert.equal(
+      await evaluate(() => document.querySelector('.project-period').textContent),
+      sessionRange
+    );
     assert.equal(opened.fieldsDuration, '0s');
     assert.equal(opened.property, reduced ? 'none' : 'transform');
     assert.equal(opened.duration, reduced ? '0s' : '0.14s');
     if (reduced) {
-      assert.equal(opened.direction, 'matrix(-1, 0, 0, -1, 0, 0)');
+      assert.equal(opened.direction, 'matrix(0, 1, -1, 0, 0, 0)');
     }
-    resize(WIDE_WINDOW);
+    resize(DEFAULT_SESSION_WINDOW);
     await paint();
     await assertFocused(ROW_DETAILS);
-    assert.equal((await readDetails()).open, true);
+    const wide = await readDetails();
+    assert.ok(wide.open && wide.fits);
+    assert.equal(wide.visibleColumns, 5);
+    assert.equal(wide.pathVisible, true);
     resize(OVERVIEW_WINDOW);
     await paint();
     await key(SPACE);
@@ -468,6 +704,20 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
     assert.equal(closed.open, false);
     assert.equal(closed.visible, false);
     assert.equal(closed.focused, true);
+
+    const projectPath = await evaluate(
+      () => document.querySelector('.project-name-copy small').title
+    );
+    await focus('.project-session-action');
+    await key(ENTER);
+    await waitFor('.project-filter-chip');
+    assert.deepEqual(
+      await evaluate(() => [
+        document.querySelector('.project-filter-chip').title,
+        document.querySelector('.sessions-period').textContent,
+      ]),
+      [projectPath, sessionRange]
+    );
   };
   await verifySessionRow(false);
   await verifyProjectRow(false);
@@ -740,9 +990,10 @@ const checkRendererMotion = async (browserWindow, directory, pressKey) => {
   );
   assert.equal(
     await evaluate(() => {
-      const container = document.querySelector('.project-table-scroll');
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      return container.clientWidth < 68 * rem;
+      const secondaryColumn = document.querySelector(
+        '.project-table thead .project-secondary-column'
+      );
+      return secondaryColumn && !secondaryColumn.checkVisibility();
     }),
     true
   );

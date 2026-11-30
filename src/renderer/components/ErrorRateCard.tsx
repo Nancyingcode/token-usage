@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import type { SupportedLocale } from '../../shared/i18n/locale';
 import { resolveRendererLocale } from '../i18n';
 import type { ErrorCategory, ErrorRateDay, ErrorRateDetail } from '../utils/errorRateDetail';
+import { formatTurnErrorRate } from '../utils/errorRateDetail';
 import { formatNumber, formatPercent, formatShortDateTime } from '../utils/formatters';
 
 interface ErrorRateCardProps {
@@ -65,8 +66,7 @@ const ErrorRateCard: React.FC<ErrorRateCardProps> = ({ detail }) => {
     'request-policy': t('performance.errorCategory.requestPolicy'),
     other: t('performance.errorCategory.other'),
   };
-  const formatRate = (value: number | null): string =>
-    value === null ? '—' : formatPercent(value, locale);
+  const formatRate = (value: number | null): string => formatTurnErrorRate(value, locale);
   const formatOutcomeCount = (
     kind: 'completed' | 'failed' | 'interrupted',
     count: number

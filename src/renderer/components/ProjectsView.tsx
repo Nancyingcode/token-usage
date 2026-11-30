@@ -3,13 +3,22 @@
  * @description Presents project summary metrics, a compact usage-share chart, and a searchable project table.
  */
 import React, { useId, useMemo, useState } from 'react';
+import { CalendarDays, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { UNKNOWN_PROJECT_KEY } from '../../shared/usageMath';
-import type { UsageProject } from '../../shared/usageTypes';
+import type { UsageDateRange, UsageProject } from '../../shared/usageTypes';
+import { ICON_SIZE_SMALL } from '../constants/ui';
 import { useResultEntrance } from '../hooks/useResultEntrance';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { useUsageTableFocus } from '../hooks/useUsageTableFocus';
 import { resolveRendererLocale } from '../i18n';
-import { formatNumber, formatPercent, formatShortDateTime } from '../utils/formatters';
+import {
+  createCalendarDateRangeFormatter,
+  formatNumber,
+  formatPercent,
+  formatShortDateTime,
+  formatTokenCount,
+} from '../utils/formatters';
 import {
   buildProjectChartEntries,
   buildProjectRow,
@@ -17,12 +26,12 @@ import {
   type ProjectChartEntry,
   type ProjectSortKey,
 } from '../utils/projectViewModel';
-import PageHeader from './PageHeader';
 import SelectMenu, { type SelectMenuOption } from './SelectMenu';
 import UsageRowDetails from './UsageRowDetails';
 
 interface ProjectsViewProps {
   projects: UsageProject[];
+  dateRange?: UsageDateRange;
   onProjectSelect: (projectPath: string) => void;
 }
 
@@ -43,7 +52,7 @@ type ProjectTooltipStyle = React.CSSProperties & {
   '--project-tooltip-y': string;
 };
 
-const DONUT_VIEWBOX_SIZE = 320;
+const DONUT_VIEWBOX_SIZE = 296;
 const DONUT_VIEWBOX = `0 0 ${DONUT_VIEWBOX_SIZE} ${DONUT_VIEWBOX_SIZE}`;
 const DONUT_CENTER = DONUT_VIEWBOX_SIZE / 2;
 const DONUT_RADIUS = 112;
@@ -53,6 +62,9 @@ const FULL_CIRCLE_DEGREES = 360;
 const HALF_CIRCLE_DEGREES = 180;
 const DONUT_START_ANGLE = -90;
 const PROJECT_SHARE_FRACTION_DIGITS = 1;
+// 小扇区的弧长不足以容纳百分比，统一在图例标注。分隔缝最多占扇区的四分之一。
+const SEGMENT_GAP_PERCENT = 0.9;
+const MAX_GAP_FRACTION = 0.25;
 const PROJECT_COLOR_COUNT = 8;
 const ACTIVATION_KEYS = new Set(['Enter', ' ']);
 const OTHER_PROJECT_KEY = '__other-projects__';
@@ -89,6 +101,8 @@ export const buildProjectDonutSegments = (
       DONUT_START_ANGLE +
       ((startPercentage + percentage / 2) / PERCENT_SCALE) * FULL_CIRCLE_DEGREES;
     const midpointRadians = (midpointAngle * Math.PI) / HALF_CIRCLE_DEGREES;
+    const directionX = Math.cos(midpointRadians);
+    const directionY = Math.sin(midpointRadians);
     const segment = {
       project,
       key: getProjectKey(project),
@@ -96,11 +110,9 @@ export const buildProjectDonutSegments = (
       startPercentage,
       toneIndex: (index % PROJECT_COLOR_COUNT) + 1,
       tooltipXPercent:
-        ((DONUT_CENTER + Math.cos(midpointRadians) * TOOLTIP_ANCHOR_RADIUS) / DONUT_VIEWBOX_SIZE) *
-        PERCENT_SCALE,
+        ((DONUT_CENTER + directionX * TOOLTIP_ANCHOR_RADIUS) / DONUT_VIEWBOX_SIZE) * PERCENT_SCALE,
       tooltipYPercent:
-        ((DONUT_CENTER + Math.sin(midpointRadians) * TOOLTIP_ANCHOR_RADIUS) / DONUT_VIEWBOX_SIZE) *
-        PERCENT_SCALE,
+        ((DONUT_CENTER + directionY * TOOLTIP_ANCHOR_RADIUS) / DONUT_VIEWBOX_SIZE) * PERCENT_SCALE,
     };
 
     startPercentage += percentage;
@@ -108,10 +120,15 @@ export const buildProjectDonutSegments = (
   });
 };
 
-const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }) => {
+const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, dateRange, onProjectSelect }) => {
+  const { unit } = useTokenDisplay();
   const { t, i18n } = useTranslation('analytics');
   const { t: tCommon } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const formatDateRange = useMemo(
+    () => createCalendarDateRangeFormatter(locale, 'compact'),
+    [locale]
+  );
   const chartId = useId();
   const [hoveredProjectKey, setHoveredProjectKey] = useState<string | null>(null);
   const [focusedProjectKey, setFocusedProjectKey] = useState<string | null>(null);
@@ -129,6 +146,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
     [t]
   );
   const chartEntries = useMemo(() => buildProjectChartEntries(projects), [projects]);
+  const includesOtherProjects = chartEntries.some(({ kind }) => kind === 'other');
   const segments = useMemo(() => buildProjectDonutSegments(chartEntries), [chartEntries]);
   const visibleProjects = useMemo(
     () => filterAndSortProjects(projects, query, sortKey),
@@ -136,16 +154,18 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
   );
   const { searchRef, onRowFocus, onRowBlur } = useUsageTableFocus(visibleProjects);
   const hasVisibleProjects = visibleProjects.length > 0;
+  const hasSearch = query.trim().length > 0;
   const { resultsRef, cancel: cancelEntrance } = useResultEntrance<HTMLTableSectionElement>(
     sortKey,
     hasVisibleProjects ? 'ready' : 'skipped'
   );
   const totalTokens = projects.reduce((total, project) => total + project.totalTokens, 0);
   const totalSessions = projects.reduce((total, project) => total + project.sessionCount, 0);
-  const topProject = [...projects].sort((a, b) => b.totalTokens - a.totalTokens)[0];
+  const topProject = chartEntries[0];
   const activeProjectKey = hoveredProjectKey ?? focusedProjectKey;
   const activeSegment = segments.find(({ key }) => key === activeProjectKey);
-  const formattedTotalTokens = formatNumber(totalTokens, locale);
+  const formattedTotalTokens = formatTokenCount(totalTokens, locale, unit);
+  const formattedProjectCount = formatNumber(projects.length, locale);
   const isCenterTooltipVisible = isCenterHovered || isCenterFocused;
   const unknownDateLabel = tCommon('value.unknownDate');
 
@@ -186,55 +206,43 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
     cancelEntrance();
     setQuery(nextQuery);
   };
+  const topProjectName = topProject ? getDisplayName(topProject) : tCommon('value.notSet');
 
   return (
     <section className="page-stack project-workspace">
-      <PageHeader
-        eyebrow={t('projects.eyebrow')}
-        title={t('projects.title')}
-        description={t('projects.description')}
-        actions={<span>{t('projects.count', { count: projects.length })}</span>}
-      />
+      <header className="project-heading">
+        <h1>{t('projects.title')}</h1>
+        <span className="project-count">
+          {t('projects.count', { count: projects.length, value: formattedProjectCount })}
+        </span>
+        <span className="project-period">
+          <CalendarDays size={ICON_SIZE_SMALL} aria-hidden="true" />
+          {dateRange ? formatDateRange(dateRange) : tCommon('toolbar.total')}
+        </span>
+      </header>
 
-      <section
-        className="project-summary-grid"
-        aria-label={t('projects.summary.label')}
-        role="region"
-      >
-        <article className="panel project-summary-card">
-          <span>{t('projects.summary.projectCount')}</span>
-          <strong>{t('projects.count', { count: projects.length })}</strong>
-        </article>
-        <article className="panel project-summary-card">
-          <span>{t('projects.summary.totalTokens')}</span>
-          <strong>{formatNumber(totalTokens, locale)}</strong>
-        </article>
-        <article className="panel project-summary-card">
-          <span>{t('projects.summary.totalSessions')}</span>
-          <strong>{formatNumber(totalSessions, locale)}</strong>
-        </article>
-        <article className="panel project-summary-card">
-          <span>{t('projects.summary.topProject')}</span>
-          <strong>{topProject ? getDisplayName(topProject) : tCommon('value.notSet')}</strong>
-          {topProject ? (
-            <small>
-              {formatPercent(
-                totalTokens > 0 ? (topProject.totalTokens / totalTokens) * PERCENT_SCALE : 0,
-                locale,
-                PROJECT_SHARE_FRACTION_DIGITS
-              )}
-            </small>
-          ) : null}
-        </article>
+      <section className="panel project-summary-panel" aria-label={t('projects.summary.label')}>
+        <dl className="project-summary-grid">
+          <div>
+            <dt>{t('projects.summary.totalTokens')}</dt>
+            <dd>{formattedTotalTokens}</dd>
+          </div>
+          <div>
+            <dt>{t('projects.summary.totalSessions')}</dt>
+            <dd>{formatNumber(totalSessions, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('projects.summary.topProject')}</dt>
+            <dd title={topProjectName}>{topProjectName}</dd>
+          </div>
+        </dl>
       </section>
 
       <article className="panel project-donut-panel">
-        <div className="panel-heading compact project-chart-heading">
-          <div>
-            <h2>{t('projects.chartTitle')}</h2>
-            <p>{t('projects.chartSummary')}</p>
-          </div>
-        </div>
+        <header className="project-chart-heading">
+          <h2>{t('projects.chartTitle')}</h2>
+          {includesOtherProjects ? <p>{t('projects.chartSummary')}</p> : null}
+        </header>
         <div className="project-donut-layout">
           <div className="project-donut-stage">
             <svg
@@ -254,6 +262,11 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
               />
               {segments.map((segment) => {
                 const { project, key, percentage, startPercentage, toneIndex } = segment;
+                const gap =
+                  segments.length > 1
+                    ? Math.min(SEGMENT_GAP_PERCENT, percentage * MAX_GAP_FRACTION)
+                    : 0;
+                const visibleShare = percentage - gap;
                 const share = formatPercent(percentage, locale, PROJECT_SHARE_FRACTION_DIGITS);
                 const tokens = formatNumber(project.totalTokens, locale);
                 const sessions = formatNumber(project.sessionCount, locale);
@@ -323,8 +336,8 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
                       cy={DONUT_CENTER}
                       r={DONUT_RADIUS}
                       pathLength={PERCENT_SCALE}
-                      strokeDasharray={`${percentage} ${PERCENT_SCALE - percentage}`}
-                      strokeDashoffset={-startPercentage}
+                      strokeDasharray={`${visibleShare} ${PERCENT_SCALE - visibleShare}`}
+                      strokeDashoffset={-(startPercentage + gap / 2)}
                       transform={`rotate(${DONUT_START_ANGLE} ${DONUT_CENTER} ${DONUT_CENTER})`}
                     />
                   </g>
@@ -340,8 +353,8 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
               onFocus={() => setIsCenterFocused(true)}
               onBlur={() => setIsCenterFocused(false)}
             >
-              <span>{t('projects.totalTokens')}</span>
               <strong className="project-donut-center-value">{formattedTotalTokens}</strong>
+              <span>{t('projects.totalTokens')}</span>
             </div>
             {isCenterTooltipVisible ? (
               <div
@@ -350,7 +363,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
                 role="tooltip"
               >
                 <span>{t('projects.totalTokens')}</span>
-                <strong>{formattedTotalTokens}</strong>
+                <strong>{formatNumber(totalTokens, locale)}</strong>
               </div>
             ) : null}
             {activeSegment ? (
@@ -408,7 +421,6 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
             ) : null}
           </div>
           <aside className="project-donut-legend">
-            <h3>{t('projects.legendLabel')}</h3>
             <ul aria-label={t('projects.legendLabel')}>
               {segments.map(({ project, key, percentage, toneIndex }) => {
                 const share = formatPercent(percentage, locale, PROJECT_SHARE_FRACTION_DIGITS);
@@ -419,11 +431,13 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
                 }${navigable ? '' : ' is-static'}`;
                 const content = (
                   <>
-                    <span className="project-donut-legend-swatch" aria-hidden="true" />
                     <span className="project-donut-legend-name" title={getDisplayPath(project)}>
                       {getDisplayName(project)}
                     </span>
                     <span className="project-donut-legend-share">{share}</span>
+                    <span className="project-donut-legend-track" aria-hidden="true">
+                      <span style={{ width: `${percentage}%` }} />
+                    </span>
                   </>
                 );
 
@@ -461,45 +475,43 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
         </div>
       </article>
 
-      <article className="panel project-list-panel">
+      <section className="project-list-panel">
         <div className="project-list-heading">
-          <div>
-            <h2>{t('projects.list.title')}</h2>
-            <p>
-              {t('projects.list.filteredCount', {
-                visible: visibleProjects.length,
-                total: projects.length,
-              })}
-            </p>
-          </div>
-          <div className="project-list-controls">
-            <label>
-              <span>{t('projects.search.label')}</span>
-              <input
-                ref={searchRef}
-                type="search"
-                value={query}
-                placeholder={t('projects.search.placeholder')}
-                aria-label={t('projects.search.label')}
-                onChange={(event) => searchProjects(event.target.value)}
-              />
-            </label>
-            <label>
-              <span>{t('projects.sort.label')}</span>
-              <SelectMenu
-                value={sortKey}
-                options={sortOptions}
-                ariaLabel={t('projects.sort.label')}
-                loadingLabel={tCommon('state.loadingOptions')}
-                emptyLabel={tCommon('state.noOptions')}
-                onChange={setSortKey}
-              />
-            </label>
-          </div>
+          <h2>{t('projects.list.title')}</h2>
+          <span className="project-list-count" role="status">
+            {hasSearch
+              ? t('projects.list.filteredCount', {
+                  visible: formatNumber(visibleProjects.length, locale),
+                  total: formattedProjectCount,
+                })
+              : null}
+          </span>
+        </div>
+        <div className="project-list-controls">
+          <label className="project-list-search">
+            <Search size={ICON_SIZE_SMALL} aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              placeholder={t('projects.search.placeholder')}
+              aria-label={t('projects.search.label')}
+              onChange={(event) => searchProjects(event.target.value)}
+            />
+          </label>
+          <SelectMenu
+            className="project-list-sort"
+            value={sortKey}
+            options={sortOptions}
+            ariaLabel={t('projects.sort.label')}
+            loadingLabel={tCommon('state.loadingOptions')}
+            emptyLabel={tCommon('state.noOptions')}
+            onChange={setSortKey}
+          />
         </div>
 
         {hasVisibleProjects ? (
-          <div className="project-table-scroll usage-table-container">
+          <div className="project-table-scroll">
             <table className="project-table" aria-label={t('projects.list.label')}>
               <thead>
                 <tr>
@@ -507,22 +519,15 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
                   <th scope="col" className="table-cell--numeric usage-table-total">
                     {t('projects.totalTokens')}
                   </th>
-                  <th scope="col" className="table-cell--numeric usage-table-secondary-column">
+                  <th scope="col" className="table-cell--numeric project-secondary-column">
                     {t('projects.share')}
                   </th>
-                  <th scope="col" className="table-cell--numeric usage-table-secondary-column">
+                  <th scope="col" className="table-cell--numeric project-secondary-column">
                     {t('projects.sessions')}
                   </th>
-                  <th scope="col" className="table-cell--numeric usage-table-secondary-column">
-                    {t('projects.averageTokens')}
+                  <th scope="col" className="project-action-column">
+                    {t('projects.action')}
                   </th>
-                  <th scope="col" className="table-cell--numeric usage-table-secondary-column">
-                    {t('projects.cacheRatio')}
-                  </th>
-                  <th scope="col" className="usage-table-secondary-column">
-                    {t('projects.lastActive')}
-                  </th>
-                  <th scope="col">{t('projects.action')}</th>
                 </tr>
               </thead>
               <tbody key={sortKey} ref={resultsRef} onFocus={onRowFocus} onBlur={onRowBlur}>
@@ -530,64 +535,75 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
                   const row = buildProjectRow(project);
                   const projectName = getDisplayName(project);
                   const projectPath = getDisplayPath(project);
-                  const secondaryColumns = [
-                    {
-                      label: t('projects.share'),
-                      value: formatPercent(
-                        totalTokens > 0 ? (project.totalTokens / totalTokens) * PERCENT_SCALE : 0,
-                        locale,
-                        PROJECT_SHARE_FRACTION_DIGITS
-                      ),
-                      numeric: true,
-                    },
-                    {
-                      label: t('projects.sessions'),
-                      value: formatNumber(project.sessionCount, locale),
-                      numeric: true,
-                    },
+                  const share = formatPercent(
+                    totalTokens > 0 ? (project.totalTokens / totalTokens) * PERCENT_SCALE : 0,
+                    locale,
+                    PROJECT_SHARE_FRACTION_DIGITS
+                  );
+                  const sessions = formatNumber(project.sessionCount, locale);
+                  const detailFields = [
+                    ...(projectPath
+                      ? [{ label: t('projects.path'), value: projectPath, fullWidth: true }]
+                      : []),
+                    ...(unit === 'full'
+                      ? []
+                      : [
+                          {
+                            label: t('projects.totalTokens'),
+                            value: formatNumber(project.totalTokens, locale),
+                          },
+                          {
+                            label: t('overview.input'),
+                            value: formatNumber(project.inputTokens, locale),
+                          },
+                          {
+                            label: t('overview.cached'),
+                            value: formatNumber(project.cachedInputTokens, locale),
+                          },
+                          {
+                            label: t('overview.output'),
+                            value: formatNumber(project.outputTokens, locale),
+                          },
+                        ]),
+                    { label: t('projects.share'), value: share },
+                    { label: t('projects.sessions'), value: sessions },
                     {
                       label: t('projects.averageTokens'),
-                      value: formatNumber(Math.round(row.averageTokensPerSession), locale),
-                      numeric: true,
+                      value: formatTokenCount(
+                        Math.round(row.averageTokensPerSession),
+                        locale,
+                        unit
+                      ),
                     },
                     {
                       label: t('projects.cacheRatio'),
                       value: formatPercent(row.cacheInputRatio * PERCENT_SCALE, locale),
-                      numeric: true,
                     },
                     {
                       label: t('projects.lastActive'),
                       value: formatShortDateTime(project.lastActivityAt, locale, unknownDateLabel),
                     },
                   ];
-                  const detailFields = projectPath
-                    ? [
-                        { label: t('projects.path'), value: projectPath, fullWidth: true },
-                        ...secondaryColumns,
-                      ]
-                    : secondaryColumns;
-
                   return (
                     <tr key={project.projectPath}>
                       <th scope="row" className="project-name-cell" aria-label={projectName}>
-                        <strong title={projectName}>{projectName}</strong>
-                        <small className="usage-table-secondary-column" title={projectPath}>
-                          {projectPath}
-                        </small>
-                        <UsageRowDetails name={projectName} fields={detailFields} />
+                        <UsageRowDetails name={projectName} fields={detailFields}>
+                          <span className="project-name-copy">
+                            <strong title={projectName}>{projectName}</strong>
+                            {projectPath ? (
+                              <small className="project-secondary-column" title={projectPath}>
+                                {projectPath}
+                              </small>
+                            ) : null}
+                          </span>
+                        </UsageRowDetails>
                       </th>
                       <td className="table-cell--numeric usage-table-total">
-                        {formatNumber(project.totalTokens, locale)}
+                        {formatTokenCount(project.totalTokens, locale, unit)}
                       </td>
-                      {secondaryColumns.map(({ label, value, numeric }) => (
-                        <td
-                          key={label}
-                          className={`usage-table-secondary-column${numeric ? ' table-cell--numeric' : ''}`}
-                        >
-                          {value}
-                        </td>
-                      ))}
-                      <td>
+                      <td className="table-cell--numeric project-secondary-column">{share}</td>
+                      <td className="table-cell--numeric project-secondary-column">{sessions}</td>
+                      <td className="project-action-column">
                         <button
                           type="button"
                           className="secondary-button project-session-action"
@@ -607,12 +623,19 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, onProjectSelect }
           <div className="project-search-empty">
             <strong>{t('projects.search.emptyTitle')}</strong>
             <p>{t('projects.search.emptyDescription')}</p>
-            <button type="button" className="secondary-button" onClick={() => searchProjects('')}>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                searchProjects('');
+                searchRef.current?.focus();
+              }}
+            >
               {t('projects.search.clear')}
             </button>
           </div>
         )}
-      </article>
+      </section>
     </section>
   );
 };

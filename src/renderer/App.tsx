@@ -21,6 +21,7 @@ import { LAZY_APP_CONTENT_VIEWS } from './components/lazyAppContentViews';
 import type { BudgetTab } from './components/BudgetsView';
 import Sidebar, { type ViewKey } from './components/Sidebar';
 import TitleBar from './components/TitleBar';
+import { TokenDisplayProvider } from './components/TokenDisplayProvider';
 import { useBudgetSnapshot } from './hooks/useBudgetSnapshot';
 import { useCompressedData } from './hooks/useCompressedData';
 import { useCostOptimizationSnapshot } from './hooks/useCostOptimizationSnapshot';
@@ -133,7 +134,7 @@ export const reduceAppNavigationState = (
   }
 };
 
-const App: React.FC = () => {
+const AppShell: React.FC = () => {
   const [navigation, dispatchNavigation] = useReducer(
     reduceAppNavigationState,
     INITIAL_APP_NAVIGATION_STATE
@@ -145,9 +146,7 @@ const App: React.FC = () => {
     activeCostOptimizationTab,
     diagnosisId,
   } = navigation;
-  const [period, setPeriod] = useState<UsagePeriod>(() =>
-    loadUsagePeriodPreference(window.localStorage)
-  );
+  const [period, setPeriod] = useState<UsagePeriod>(loadUsagePeriodPreference);
   const [overviewDateRange, setOverviewDateRange] = useState<UsageDateRange>();
   const [result, setResult] = useState<UsageScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -158,8 +157,6 @@ const App: React.FC = () => {
   const compressedData = useCompressedData();
   const themeState = useTheme();
   const isOverview = activeView === 'overview';
-  const isSessions = activeView === 'sessions';
-  const mainPanelVariant = isOverview || isSessions ? ` main-panel--${activeView}` : '';
   const activeOverviewRange = isOverview ? overviewDateRange : undefined;
   const costOptimizationEnabled = needsCostOptimization(activeView);
   const costOptimizationState = useCostOptimizationSnapshot(period, costOptimizationEnabled);
@@ -217,7 +214,7 @@ const App: React.FC = () => {
         setOverviewDateRange(undefined);
       }
       setPeriod(nextPeriod);
-      saveUsagePeriodPreference(nextPeriod, window.localStorage);
+      saveUsagePeriodPreference(nextPeriod);
     },
     [isOverview]
   );
@@ -293,14 +290,13 @@ const App: React.FC = () => {
     []
   );
 
-  const { filteredSummary, overviewDateFilter, sessionDateRange } = useMemo(() => {
+  const { filteredSummary, overviewDateFilter, periodDateRange } = useMemo(() => {
     const now = new Date();
     if (!activeOverviewRange) {
       return {
         filteredSummary: result ? filterUsageSummary(result.summary, period, now) : null,
         overviewDateFilter: undefined,
-        sessionDateRange:
-          period === 'total' ? undefined : getInitialUsageDateRange(period, [], now),
+        periodDateRange: period === 'total' ? undefined : getInitialUsageDateRange(period, [], now),
       };
     }
 
@@ -309,7 +305,7 @@ const App: React.FC = () => {
         ? filterUsageSummaryByDateRange(result.summary, activeOverviewRange, now)
         : null,
       overviewDateFilter: { range: activeOverviewRange, today: formatLocalDateKey(now) },
-      sessionDateRange: undefined,
+      periodDateRange: undefined,
     };
   }, [period, result, activeOverviewRange]);
   const costProjectOptions = useMemo(
@@ -370,7 +366,7 @@ const App: React.FC = () => {
           onApply: setOverviewDateRange,
         }}
       />
-      <main className={`main-panel${mainPanelVariant}`}>
+      <main className={`main-panel main-panel--${activeView}`}>
         <CompressedDataPanel
           status={compressedData.status}
           pending={compressedData.pending}
@@ -392,7 +388,7 @@ const App: React.FC = () => {
             onFocusedPolicyConsumed={clearFocusedPolicy}
             onProjectSelect={handleProjectSelect}
             selectedProjectPath={selectedProjectPath}
-            sessionDateRange={sessionDateRange}
+            periodDateRange={periodDateRange}
             onClearProjectFilter={clearProjectFilter}
             costOptimizationModel={costOptimizationModel}
             costProjectOptions={costProjectOptions}
@@ -422,5 +418,11 @@ const App: React.FC = () => {
     </div>
   );
 };
+
+const App: React.FC = () => (
+  <TokenDisplayProvider>
+    <AppShell />
+  </TokenDisplayProvider>
+);
 
 export default App;

@@ -7,8 +7,9 @@ import { ChevronDown, CircleAlert, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PricingIssue } from '../../shared/conditionalPricingTypes';
 import { ICON_SIZE_MEDIUM, ICON_SIZE_SMALL } from '../constants/ui';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
-import { formatNumber } from '../utils/formatters';
+import { formatTokenCount } from '../utils/formatters';
 
 export interface PricingQuality {
   conditionAssumedTokens?: number;
@@ -26,6 +27,7 @@ export const PricingQualityNotice: React.FC<PricingQualityNoticeProps> = ({
   layout = 'inline',
 }) => {
   const { t, i18n } = useTranslation('budgets');
+  const { unit } = useTokenDisplay();
   const hasConditionalAssumptions = (quality.conditionAssumedTokens ?? 0) > 0;
   const unpricedTokens = quality.unpricedTokens ?? 0;
   const hasUnpricedTokens = unpricedTokens > 0;
@@ -48,7 +50,7 @@ export const PricingQualityNotice: React.FC<PricingQualityNoticeProps> = ({
         {title}
         {showUnpricedCount ? (
           <span className="pricing-quality-count">
-            {t('pricing.tokenCount', { tokens: formatNumber(unpricedTokens, locale) })}
+            {t('pricing.tokenCount', { tokens: formatTokenCount(unpricedTokens, locale, unit) })}
           </span>
         ) : null}
         {isBanner ? (
@@ -64,13 +66,15 @@ export const PricingQualityNotice: React.FC<PricingQualityNoticeProps> = ({
           <p>
             {isBanner
               ? t('pricing.partialEstimateScope')
-              : t('pricing.partialDescription', { tokens: formatNumber(unpricedTokens, locale) })}
+              : t('pricing.partialDescription', {
+                  tokens: formatTokenCount(unpricedTokens, locale, unit),
+                })}
           </p>
         ) : null}
         {hasConditionalAssumptions ? (
           <p>
             {t('pricing.qualityDescription', {
-              tokens: formatNumber(quality.conditionAssumedTokens ?? 0, locale),
+              tokens: formatTokenCount(quality.conditionAssumedTokens ?? 0, locale, unit),
             })}
           </p>
         ) : null}

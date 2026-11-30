@@ -1,0 +1,283 @@
+.cost-optimization-workspace {
+  container: cost-workspace / inline-size;
+}
+
+.cost-page-heading .aligned-period {
+  margin-inline-start: 0;
+  padding-inline-start: var(--space-4);
+  border-inline-start: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+
+.cost-page-heading .cost-optimization-toolbar {
+  margin-inline-start: auto;
+  align-items: center;
+  flex-direction: row;
+}
+
+.cost-page-heading .select-menu {
+  width: auto;
+  max-width: min(16rem, 100%);
+}
+
+.cost-page-heading .select-menu-trigger {
+  min-width: 7rem;
+}
+
+.cost-page-heading .secondary-button {
+  height: var(--control-height-default);
+}
+
+.cost-page-heading :is(.secondary-button, .select-menu-trigger) {
+  font-size: 0.875rem;
+}
+
+.cost-optimization-workspace .cost-optimization-results {
+  gap: var(--space-6);
+}
+
+.cost-optimization-results > .accessible-tabs {
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.cost-optimization-results > .accessible-tabs .accessible-tab {
+  min-height: 2.75rem;
+  padding-inline: 1.25rem;
+  color: var(--color-text);
+  font-size: 1rem;
+}
+
+.cost-optimization-results > .accessible-tabs .accessible-tab.active {
+  background: transparent;
+}
+
+.cost-optimization-results > .accessible-tabs .accessible-tab::after {
+  inset-inline: 0;
+  height: 3px;
+  background: var(--color-brand-700);
+  border-radius: 3px;
+}
+
+.cost-optimization-results > [role='tabpanel'] {
+  min-width: 0;
+}
+
+.cost-optimization-workspace .cost-optimization-overview {
+  gap: var(--space-6);
+}
+
+.cost-optimization-overview .cost-optimization-metric-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.cost-optimization-metric-grid > .metric-card {
+  min-height: 8.25rem;
+  padding: 1.125rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-card);
+}
+
+.cost-optimization-metric-grid > .metric-card--featured {
+  background: var(--color-brand-950);
+  border-color: var(--color-brand-950);
+}
+
+.cost-optimization-metric-grid .metric-copy {
+  display: contents;
+}
+
+.cost-optimization-metric-grid > .metric-card > svg {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--usage-text-secondary);
+}
+
+.cost-optimization-metric-grid .metric-card--featured > svg {
+  color: var(--color-brand-sidebar-muted);
+}
+
+.cost-optimization-metric-grid .metric-copy > span {
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--color-text);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.cost-optimization-metric-grid .metric-copy > strong,
+.cost-optimization-metric-grid .metric-copy > small {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-optimization-metric-grid .metric-copy > strong {
+  font-size: clamp(1.375rem, 2.85cqi, 1.875rem);
+  line-height: 1.18;
+}
+
+.cost-optimization-metric-grid .metric-copy > strong[data-status='true'] {
+  font-size: 1.125rem;
+}
+
+.cost-optimization-metric-grid .metric-copy > small {
+  color: var(--usage-text-secondary);
+  font-size: 0.875rem;
+}
+
+.cost-optimization-metric-grid .metric-card--featured .metric-copy > :is(span, small) {
+  color: var(--color-brand-sidebar-muted);
+}
+
+.cost-optimization-metric-grid .metric-card--featured .metric-copy > strong {
+  color: var(--color-brand-300);
+}
+
+.cost-optimization-overview .panel {
+  padding: 1.125rem 1.25rem;
+  border-radius: var(--radius-card);
+}
+
+.cost-optimization-overview h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 1.375rem;
+  line-height: 1.35;
+}
+
+.cost-forecast-summary-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-6);
+  margin-block: var(--space-4) var(--space-2);
+}
+
+.cost-forecast-summary-copy {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.cost-forecast-summary-copy p {
+  margin: 0;
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+.cost-forecast-budget,
+.cost-forecast-interval {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cost-forecast-budget svg {
+  flex: none;
+  color: var(--color-success-text);
+}
+
+.cost-forecast-budget[data-crossing='true'] svg {
+  color: var(--color-warning-text);
+}
+
+.cost-forecast-interval {
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-forecast-interval-line {
+  position: relative;
+  flex: 1;
+  min-width: 1rem;
+  height: 2px;
+  background: var(--color-text-muted);
+}
+
+.cost-forecast-interval-line::before,
+.cost-forecast-interval-line::after,
+.cost-forecast-interval-line i {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.cost-forecast-interval-line::before,
+.cost-forecast-interval-line::after {
+  width: 2px;
+  height: 0.5rem;
+  background: inherit;
+  content: '';
+}
+
+.cost-forecast-interval-line::after {
+  right: 0;
+}
+
+.cost-forecast-interval-line i {
+  width: 0.625rem;
+  height: 0.625rem;
+  background: var(--color-brand-700);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.cost-optimization-summary-grid .cost-optimization-summary-list {
+  gap: 0;
+  margin-block-start: var(--space-3);
+}
+
+.cost-optimization-summary-grid .cost-optimization-summary-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 4.5rem;
+  padding: var(--space-2) 0;
+  gap: var(--space-3);
+}
+
+.cost-optimization-summary-list li > svg {
+  color: var(--usage-text-secondary);
+}
+
+.cost-optimization-summary-list li :is(strong, em) {
+  color: var(--color-text);
+  font-size: 1rem;
+}
+
+.cost-optimization-summary-list li span,
+.cost-optimization-summary-grid .panel > p {
+  color: var(--usage-text-secondary);
+  font-size: 0.875rem;
+}
+
+.cost-optimization-summary-grid .panel > p {
+  margin-block-start: var(--space-3);
+}
+
+@container cost-workspace (max-width: 48rem) {
+  .cost-optimization-overview .cost-optimization-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cost-forecast-summary-body {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+  }
+}
+
+@container cost-workspace (max-width: 36rem) {
+  .cost-page-heading .cost-optimization-toolbar {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .cost-optimization-overview .cost-optimization-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
