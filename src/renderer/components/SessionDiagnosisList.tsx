@@ -14,8 +14,14 @@ import type {
   SessionDiagnosisSummary,
 } from '../../shared/costOptimizationTypes';
 import { ICON_SIZE_SMALL } from '../constants/ui';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
-import { formatNumber, formatPercent, formatShortDateTime, formatUsd } from '../utils/formatters';
+import {
+  formatTokenCount,
+  formatPercent,
+  formatShortDateTime,
+  formatUsd,
+} from '../utils/formatters';
 import { getStaggeredMotionStyle } from '../utils/motion';
 import {
   filterSessionDiagnosisSummaries,
@@ -79,6 +85,7 @@ const SessionDiagnosisList: React.FC<SessionDiagnosisListProps> = ({
   const { t, i18n } = useTranslation('costOptimization');
   const { t: tCommon } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const scopeOptions = useMemo<SelectMenuOption<SessionDiagnosisFilters['scope']>[]>(
     () => [
       { value: 'attention', label: t('diagnostics.scope.attention') },
@@ -252,7 +259,7 @@ const SessionDiagnosisList: React.FC<SessionDiagnosisListProps> = ({
                     {formatShortDateTime(summary.startedAt, locale)}
                   </span>
                   <span data-label={t('diagnostics.list.totalTokens')}>
-                    {formatNumber(summary.totalTokens, locale)}
+                    {formatTokenCount(summary.totalTokens, locale, unit)}
                   </span>
                   <span className="session-diagnosis-cost" data-label={costLabel}>
                     <small>{costLabel}</small>

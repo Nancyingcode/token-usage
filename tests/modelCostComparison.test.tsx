@@ -5,6 +5,14 @@ import { SNAPSHOT } from './helpers/costOptimizationFixtures';
 import { renderWithI18n } from './helpers/renderWithI18n';
 
 describe('ModelCostComparison', () => {
+  it('uses full counts by default for the total and input breakdown', () => {
+    const row = { ...SNAPSHOT.modelRows[0], totalTokens: 1_234_567, inputTokens: 876_543 };
+    const markup = renderWithI18n(<ModelCostComparison rows={[row]} scenarios={[]} />);
+
+    expect(markup).toContain('1,234,567');
+    expect(markup).toContain('876,543');
+  });
+
   it('shows actual and scenario costs with the equivalence disclaimer', () => {
     const markup = renderWithI18n(
       <ModelCostComparison rows={SNAPSHOT.modelRows} scenarios={SNAPSHOT.substitutionScenarios} />

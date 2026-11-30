@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as pricingCalculations from '../src/shared/pricing';
 import * as conditionalPricing from '../src/shared/conditionalPricing';
 import Overview, { buildTrendPoints } from '../src/renderer/components/Overview';
+import { TokenDisplayProvider } from '../src/renderer/components/TokenDisplayProvider';
 import { buildOverviewTrendBuckets } from '../src/renderer/utils/overviewTrend';
 import type { CostEstimate, ModelPricingEntry } from '../src/shared/budgetTypes';
 import { buildUsageSummary } from '../src/shared/usageMath';
@@ -359,9 +360,9 @@ describe('buildTrendPoints', () => {
     );
     const chart = screen.getByRole('group', { name: 'Token trend chart' });
     const ticks = Array.from(chart.querySelectorAll('.trend-y-axis text'));
-    expect(ticks.map((label) => label.textContent)).toEqual(['0', '250K', '500K', '750K']);
+    expect(ticks.map((label) => label.textContent)).toEqual(['0', '250,000', '500,000', '750,000']);
     const peak = chart.querySelector('.trend-peak-label');
-    expect(peak?.textContent).toBe('640K');
+    expect(peak?.textContent).toBe('640,000');
     const firstMaximum = chart.querySelector('.trend-hit-target[aria-label^="2026-07-19,"]');
     expect(peak?.getAttribute('x')).toBe(firstMaximum?.getAttribute('cx'));
     expect(peak?.getAttribute('y')).toBe(firstMaximum?.getAttribute('cy'));
@@ -370,6 +371,40 @@ describe('buildTrendPoints', () => {
     expect(Number.parseFloat(peak?.getAttribute('y') ?? '')).toBeCloseTo(
       baseline - (baseline - upperTick) * (640_000 / 750_000)
     );
+  });
+
+  it('formats the overview in Chinese units on an English UI and preserves exact chart details', () => {
+    window.localStorage.setItem('codex-token-usage.token-display-unit', 'chinese');
+    const usage = { inputTokens: 1_234_557, totalTokens: 1_234_567 };
+    const summary = buildUsageSummary([
+      {
+        ...PRICED_SESSION,
+        ...usage,
+        usageSlices: [{ ...PRICED_SESSION.usageSlices[0], ...usage }],
+      },
+    ]);
+    const { container } = render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <TokenDisplayProvider>
+          <Overview
+            summary={summary}
+            pricing={PRICING}
+            period="month"
+            scannedAt="2026-07-20T12:00:00.000Z"
+          />
+        </TokenDisplayProvider>
+      </I18nextProvider>
+    );
+    window.localStorage.removeItem('codex-token-usage.token-display-unit');
+    expect(container.querySelector('.overview-summary')?.textContent).toContain('123.46万');
+    expect(container.querySelector('.trend-peak-label')?.textContent).toBe('123.46万');
+    expect(container.querySelector('.trend-y-axis')?.textContent).toContain('100万');
+    fireEvent.focus(screen.getByRole('img', { name: /2026-07-20, 1,234,567 total tokens/ }));
+    expect(container.querySelector('.trend-tooltip')?.textContent).toContain('1,234,567');
+    const day = screen.getByTestId('activity-day-2026-07-20');
+    fireEvent.focus(day);
+    expect(screen.getByRole('tooltip').textContent).toContain('1,234,567');
+    expect(container.querySelector('.activity-week-days')?.textContent).toContain('123.46万');
   });
 
   it.each([{ days: [] }, { days: [makeDay('2026-07-20', 0)] }])(

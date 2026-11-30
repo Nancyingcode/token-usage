@@ -20,6 +20,7 @@ import type { ThemeFeedback } from '../hooks/useTheme';
 import { ICON_SIZE_MEDIUM, ICON_SIZE_SMALL } from '../constants/ui';
 import { translateUsageWarning } from '../utils/usageWarnings';
 import { AppUpdateSettings } from './AppUpdateSettings';
+import TokenUnitSelector from './TokenUnitSelector';
 import '../styles/settings.css';
 
 interface SettingsViewProps {
@@ -200,12 +201,17 @@ const SettingsView: React.FC<SettingsViewProps> = ({
         <h1>{t('title')}</h1>
       </header>
       <article className="panel settings-group" aria-labelledby="settings-appearance-title">
-        <h2 id="settings-appearance-title">{t('appearance.eyebrow')}</h2>
-        <p className="settings-description" id="settings-current-theme">
-          {t('appearance.current', {
-            theme: t(`appearance.options.${themeSnapshot.resolvedTheme}.name`),
-          })}
-        </p>
+        <div className="settings-appearance-header">
+          <div>
+            <h2 id="settings-appearance-title">{t('appearance.eyebrow')}</h2>
+            <p className="settings-description" id="settings-current-theme">
+              {t('appearance.current', {
+                theme: t(`appearance.options.${themeSnapshot.resolvedTheme}.name`),
+              })}
+            </p>
+          </div>
+          <TokenUnitSelector placement="settings" />
+        </div>
         <fieldset
           className="theme-selector"
           role="radiogroup"

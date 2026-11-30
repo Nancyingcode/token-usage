@@ -64,6 +64,17 @@ export const en = {
         waiting: 'Waiting for scan',
       },
     },
+    tokenUnits: {
+      label: 'Token units',
+      selected: 'Token units, {{unit}}',
+      preview: 'Preview: {{value}}',
+      options: {
+        full: 'Full numbers',
+        chinese: 'Chinese (万/亿)',
+        international: 'International (K/M/B)',
+      },
+      short: { full: 'Full', chinese: '万/亿', international: 'K/M/B' },
+    },
     compressedData: {
       title: 'Compressed session data',
       scope: 'Real-time data + imported compressed data',
@@ -1079,6 +1090,7 @@ export const en = {
           reasoning: 'Reasoning output tokens',
         },
         tokenPointLabel: '{{series}}, {{value}}, {{time}}',
+        tokenPointValue: '{{value}} ({{exact}})',
         cachePointLabel: 'Cache rate {{value}}, {{time}}',
         modelSwitch: 'Model switched from {{from}} to {{to}}',
       },

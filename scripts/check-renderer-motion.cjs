@@ -27,6 +27,7 @@ const WEEK = '.period-toggle--overview button:nth-child(2)';
 const MONTH = '.period-toggle--overview button:nth-child(3)';
 const CUSTOM = '.period-toggle--overview [aria-haspopup="dialog"]';
 const DATE_MENU = '.overview-period-menu .select-menu-trigger';
+const TOKEN_UNIT_MENU = '.toolbar-token-units .select-menu-trigger';
 const DATE_DIALOG = '.date-range-dialog[open]';
 const ROW_DETAILS = '.usage-row-details > summary';
 const SESSION_DETAILS = '.session-row-toggle';
@@ -188,6 +189,44 @@ const checkRendererMotion = async (
       [COMPACT_WINDOW, 'en', 'ocean-dark'],
     ]) {
       await openOverview(size, locale, theme, 'reduce', 'workspaces');
+      const totalText = () =>
+        evaluate(
+          () =>
+            document.querySelector('.overview-summary .metric-card:nth-child(2) strong').textContent
+        );
+      const fullTotal = await totalText();
+      assert.match(fullTotal, /^[\d,]+$/);
+      for (const [selection, expectedSuffix] of [
+        [END, 'M'],
+        [HOME, '万'],
+        [HOME, ''],
+      ]) {
+        await focus(TOKEN_UNIT_MENU);
+        await key(ENTER);
+        await waitFor(MENU_OPTIONS);
+        await key(selection);
+        if (expectedSuffix === '万') await key(DOWN);
+        await key(ENTER);
+        await paint();
+        await assertFocused(TOKEN_UNIT_MENU);
+        const displayed = await totalText();
+        if (expectedSuffix) assert.ok(displayed.endsWith(expectedSuffix), displayed);
+        else assert.equal(displayed, fullTotal);
+        const fits = await evaluate(() => {
+          const panel = document.querySelector('.chart-panel').getBoundingClientRect();
+          const ticks = [...document.querySelectorAll('.trend-y-axis text')];
+          const actions = document.querySelector('.toolbar-actions').getBoundingClientRect();
+          const status = document.querySelector('.toolbar-title').getBoundingClientRect();
+          const controls = document.querySelector('.window-controls').getBoundingClientRect();
+          return (
+            ticks.length > 0 &&
+            ticks.every((tick) => tick.getBoundingClientRect().left >= panel.left) &&
+            actions.left >= status.right - 1 &&
+            actions.right <= controls.left + 1
+          );
+        });
+        assert.ok(fits, `${size} / ${locale} / ${displayed}: clipped ticks or toolbar controls`);
+      }
       await navigate('sessions');
       await waitFor('.sessions-heading h1');
       const themeColors = await evaluate(() =>

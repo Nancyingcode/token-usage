@@ -3,11 +3,17 @@
  * @description 在共享时间轴上分轨展示输入、输出、推理、缓存率和模型切换证据。
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SessionDiagnosisTimelinePoint } from '../../shared/costOptimizationTypes';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
-import { formatNumber, formatPercent, formatShortDateTime } from '../utils/formatters';
+import {
+  formatNumber,
+  formatPercent,
+  formatShortDateTime,
+  formatTokenCount,
+} from '../utils/formatters';
 
 interface SessionDiagnosisTimelineProps {
   points: SessionDiagnosisTimelinePoint[];
@@ -20,6 +26,8 @@ const CHART_PADDING_X = 34;
 const CHART_PADDING_Y = 24;
 const CHART_INNER_WIDTH = CHART_WIDTH - CHART_PADDING_X * 2;
 const CHART_INNER_HEIGHT = CHART_HEIGHT - CHART_PADDING_Y * 2;
+// 首尾的数据点靠近图表边缘，顶部居中的读数可同时容纳缩写、完整数量与时间。
+const TOKEN_LABEL_CENTER_X = CHART_INNER_WIDTH / 2;
 const TOKEN_LANE_SHARE = 0.72;
 const POINT_RADIUS = 4;
 const PERCENT_BASE = 100;
@@ -128,61 +136,92 @@ const getCacheRate = (point: SessionDiagnosisTimelinePoint): number => {
   return inputTokens > 0 ? cachedInputTokens / inputTokens : 0;
 };
 
-const renderTokenSeries = (
-  series: TokenSeries,
-  points: TimelineGeometryPoint[],
-  getPointLabel: (series: TokenSeries, point: SessionDiagnosisTimelinePoint) => string
-): React.ReactNode => (
-  <g key={series} className={`session-diagnosis-timeline-series ${series}`} data-series={series}>
-    <polyline points={getPolylinePoints(points, (point) => getSeriesY(series, point))} />
-    {points.map((geometryPoint) => {
-      const label = getPointLabel(series, geometryPoint.point);
-
-      return (
-        <g
-          className="session-diagnosis-timeline-point"
-          key={`${series}:${geometryPoint.point.contributionId}`}
-        >
-          <circle
-            tabIndex={0}
-            role="img"
-            aria-label={label}
-            cx={geometryPoint.x}
-            cy={getSeriesY(series, geometryPoint)}
-            r={POINT_RADIUS}
-          >
-            <title>{label}</title>
-          </circle>
-          <text
-            className="session-diagnosis-timeline-tooltip"
-            x={geometryPoint.x}
-            y={Math.max(getSeriesY(series, geometryPoint) - TOOLTIP_OFFSET, TOOLTIP_OFFSET)}
-          >
-            {label}
-          </text>
-        </g>
-      );
-    })}
-  </g>
-);
-
 const SessionDiagnosisTimeline: React.FC<SessionDiagnosisTimelineProps> = ({
   points,
   invalidPointCount,
 }) => {
   const { t, i18n } = useTranslation('costOptimization');
   const { t: tCommon } = useTranslation('common');
+  const { unit } = useTokenDisplay();
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const activeId = hoveredId ?? focusedId;
   const geometry = useMemo(
     () => buildSessionDiagnosisTimelineGeometry(points, CHART_INNER_WIDTH, CHART_INNER_HEIGHT),
     [points]
   );
-  const getPointLabel = (series: TokenSeries, point: SessionDiagnosisTimelinePoint): string =>
-    t('diagnostics.timeline.tokenPointLabel', {
-      series: t(`diagnostics.timeline.series.${series}`),
-      value: formatNumber(getSeriesTokens(series, point), locale),
-      time: formatShortDateTime(point.occurredAt, locale, tCommon('value.unknownDate')),
-    });
+  // 切换指针或焦点只改变可见提示，较长会话的每个数据点无需重复格式化时间和数量。
+  const labeledPoints = useMemo(
+    () =>
+      geometry.points.map((data) => {
+        const time = formatShortDateTime(
+          data.point.occurredAt,
+          locale,
+          tCommon('value.unknownDate')
+        );
+        const tokenLabel = (series: TokenSeries): string => {
+          const tokens = getSeriesTokens(series, data.point);
+          const value = formatTokenCount(tokens, locale, unit);
+          const exact = formatNumber(tokens, locale);
+          return t('diagnostics.timeline.tokenPointLabel', {
+            series: t(`diagnostics.timeline.series.${series}`),
+            value:
+              value === exact ? value : t('diagnostics.timeline.tokenPointValue', { value, exact }),
+            time,
+          });
+        };
+        return {
+          ...data,
+          labels: {
+            input: tokenLabel('input'),
+            output: tokenLabel('output'),
+            reasoning: tokenLabel('reasoning'),
+            cache: t('diagnostics.timeline.cachePointLabel', {
+              value: formatPercent(getCacheRate(data.point) * PERCENT_BASE, locale, 1),
+              time,
+            }),
+          },
+        };
+      }),
+    [geometry.points, locale, t, tCommon, unit]
+  );
+
+  const renderPoint = (series: TokenSeries | 'cache', data: (typeof labeledPoints)[number]) => {
+    const id = `${series}:${data.point.contributionId}`;
+    const cache = series === 'cache';
+    const y = cache ? data.cacheY : getSeriesY(series, data);
+    const label = data.labels[series];
+
+    return (
+      <g key={id} className={`session-diagnosis-timeline-point${cache ? ' cache' : ''}`}>
+        <circle
+          tabIndex={0}
+          role="img"
+          aria-label={label}
+          cx={data.x}
+          cy={y}
+          r={POINT_RADIUS}
+          onMouseEnter={() => setHoveredId(id)}
+          onMouseLeave={() => setHoveredId(null)}
+          onFocus={() => setFocusedId(id)}
+          onBlur={() => setFocusedId(null)}
+        >
+          <title>{label}</title>
+        </circle>
+        {activeId === id ? (
+          <text
+            className="session-diagnosis-timeline-tooltip"
+            role="tooltip"
+            x={cache ? data.x : TOKEN_LABEL_CENTER_X}
+            y={cache ? Math.max(y - TOOLTIP_OFFSET, TOOLTIP_OFFSET) : -TOOLTIP_OFFSET}
+          >
+            {label}
+          </text>
+        ) : null}
+      </g>
+    );
+  };
 
   return (
     <section className="session-diagnosis-timeline">
@@ -201,9 +240,20 @@ const SessionDiagnosisTimeline: React.FC<SessionDiagnosisTimelineProps> = ({
               <text className="session-diagnosis-timeline-lane-label" x="0" y={LANE_LABEL_OFFSET}>
                 {t('diagnostics.timeline.tokenLane')}
               </text>
-              {(['input', 'output', 'reasoning'] as const).map((series) =>
-                renderTokenSeries(series, geometry.points, getPointLabel)
-              )}
+              {(['input', 'output', 'reasoning'] as const).map((series) => (
+                <g
+                  key={series}
+                  className={`session-diagnosis-timeline-series ${series}`}
+                  data-series={series}
+                >
+                  <polyline
+                    points={getPolylinePoints(geometry.points, (point) =>
+                      getSeriesY(series, point)
+                    )}
+                  />
+                  {labeledPoints.map((point) => renderPoint(series, point))}
+                </g>
+              ))}
             </g>
             <line
               className="session-diagnosis-timeline-divider"
@@ -224,42 +274,7 @@ const SessionDiagnosisTimeline: React.FC<SessionDiagnosisTimelineProps> = ({
                 className="session-diagnosis-timeline-cache-line"
                 points={getPolylinePoints(geometry.points, ({ cacheY }) => cacheY)}
               />
-              {geometry.points.map((geometryPoint) => {
-                const cacheRate = getCacheRate(geometryPoint.point);
-                const label = t('diagnostics.timeline.cachePointLabel', {
-                  value: formatPercent(cacheRate * PERCENT_BASE, locale, 1),
-                  time: formatShortDateTime(
-                    geometryPoint.point.occurredAt,
-                    locale,
-                    tCommon('value.unknownDate')
-                  ),
-                });
-
-                return (
-                  <g
-                    className="session-diagnosis-timeline-point cache"
-                    key={`cache:${geometryPoint.point.contributionId}`}
-                  >
-                    <circle
-                      tabIndex={0}
-                      role="img"
-                      aria-label={label}
-                      cx={geometryPoint.x}
-                      cy={geometryPoint.cacheY}
-                      r={POINT_RADIUS}
-                    >
-                      <title>{label}</title>
-                    </circle>
-                    <text
-                      className="session-diagnosis-timeline-tooltip"
-                      x={geometryPoint.x}
-                      y={Math.max(geometryPoint.cacheY - TOOLTIP_OFFSET, TOOLTIP_OFFSET)}
-                    >
-                      {label}
-                    </text>
-                  </g>
-                );
-              })}
+              {labeledPoints.map((point) => renderPoint('cache', point))}
             </g>
             {geometry.points.slice(1).map((geometryPoint, index) => {
               const previous = geometry.points[index];

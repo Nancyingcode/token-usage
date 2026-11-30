@@ -6,6 +6,8 @@ import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it, vi } from 'vitest';
 import ProjectsView from '../src/renderer/components/ProjectsView';
 import SessionsView, { ProjectFilterChip } from '../src/renderer/components/SessionsView';
+import { TokenDisplayProvider } from '../src/renderer/components/TokenDisplayProvider';
+import { useTokenDisplay } from '../src/renderer/hooks/useTokenDisplay';
 import { UNKNOWN_PROJECT_KEY } from '../src/shared/usageMath';
 import type { UsageProject, UsageSession } from '../src/shared/usageTypes';
 import { makeDiagnosisSummary, makeFindingSummary } from './helpers/sessionDiagnosisFixtures';
@@ -85,6 +87,101 @@ const getSessionDetails = (toggle: HTMLElement): HTMLElement => {
 };
 
 describe('analytics tables', () => {
+  it('switches units on an expanded session on page two and keeps exact counts available', () => {
+    const SelectInternational = () => {
+      const { setUnit } = useTokenDisplay();
+      return <button onClick={() => setUnit('international')}>Use international units</button>;
+    };
+    window.localStorage.clear();
+    const sessions = Array.from({ length: 11 }, (_, index) => ({
+      ...SESSION,
+      sessionId: String(index),
+      threadName: `Session ${index + 1}`,
+      reasoningEfforts: [
+        {
+          modelId: 'example',
+          effort: 'high',
+          turnCount: 1_002,
+          reasoningOutputTokens: null,
+          totalTokens: 1_300,
+        },
+      ],
+      speedUsage: {
+        tokens: { standard: 100, fast: 1_200, ultrafast: 0, unknown: 0 },
+        turns: { standard: 1, fast: 1_001, ultrafast: 0, unknown: 0 },
+      },
+    }));
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <TokenDisplayProvider>
+          <SelectInternational />
+          <SessionsView
+            sessions={sessions}
+            selectedProjectPath={null}
+            onClearProjectFilter={vi.fn()}
+          />
+        </TokenDisplayProvider>
+      </I18nextProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    const toggle = within(screen.getByRole('rowgroup')).getByRole('button', {
+      name: /Details for Session/,
+    });
+    fireEvent.click(toggle);
+    const details = getSessionDetails(toggle);
+    fireEvent.click(within(details).getByText('Basic information'));
+    fireEvent.click(screen.getByRole('button', { name: 'Use international units' }));
+    expect(screen.getByRole('status').textContent).toBe('Page 2 of 2');
+    expect(getSessionDetails(toggle)).toBe(details);
+    expect(toggle.closest('[role="row"]')?.querySelector('.session-list-total')?.textContent).toBe(
+      '1.3K'
+    );
+    const basic = within(details).getByText('Basic information').closest('details')!;
+    expect(basic.open).toBe(true);
+    expect(within(basic).getByText('Total tokens').nextElementSibling?.textContent).toBe('1,300');
+    expect(within(basic).getByText('Input').nextElementSibling?.textContent).toBe('1,000');
+    expect(within(details).getByRole('row', { name: /example high/ }).textContent).toContain(
+      '1,0021.3KNot recorded'
+    );
+    expect(details.textContent).toContain('1.2K / 1.3K tokens');
+    expect(details.textContent).toContain('1,001 / 1,002 turns');
+    window.localStorage.removeItem('codex-token-usage.token-display-unit');
+  });
+
+  it('keeps equally abbreviated projects ordered by usage and exposes the original totals', () => {
+    window.localStorage.setItem('codex-token-usage.token-display-unit', 'international');
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <TokenDisplayProvider>
+          <ProjectsView
+            projects={[
+              { ...PROJECT, totalTokens: 1_000_000 },
+              { ...OTHER_PROJECT, totalTokens: 1_000_001 },
+            ]}
+            onProjectSelect={vi.fn()}
+          />
+        </TokenDisplayProvider>
+      </I18nextProvider>
+    );
+    window.localStorage.removeItem('codex-token-usage.token-display-unit');
+    const table = screen.getByRole('table', { name: 'Project list' });
+    const row = within(table).getAllByRole('row')[1];
+    expect(within(row).getByRole('cell', { name: '1M' })).toBeTruthy();
+    const toggle = within(row).getByLabelText('Details for other');
+    fireEvent.click(toggle);
+    const details = toggle.closest('details')!;
+    expect(within(details).getByText('Total tokens').nextElementSibling?.textContent).toBe(
+      '1,000,001'
+    );
+    expect(
+      within(details).getByText('Avg. tokens/session').nextElementSibling?.textContent
+    ).toContain('1M');
+    const center = document.querySelector('.project-donut-center')!;
+    expect(center.textContent).toContain('2M');
+    fireEvent.focus(center);
+    expect(screen.getByRole('tooltip').textContent).toContain('2,000,001');
+  });
+
   it('renders session labels and warning status in Chinese', () => {
     const markup = renderWithI18n(
       <SessionsView

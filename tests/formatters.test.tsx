@@ -6,10 +6,42 @@ import {
   formatNumber,
   formatPercent,
   formatShortDateTime,
+  formatTokenCount,
   formatUsd,
 } from '../src/renderer/utils/formatters';
 
 describe('renderer formatters', () => {
+  it.each([
+    [0, '0', '0', '0'],
+    [850, '850', '850', '850'],
+    [999, '999', '999', '999'],
+    [1_000, '1,000', '1,000', '1K'],
+    [9_999, '9,999', '9,999', '10K'],
+    [10_000, '10,000', '1万', '10K'],
+    [12_345, '12,345', '1.23万', '12.35K'],
+    [-999.5, '-999.5', '-999.5', '-999.5'],
+    [-12_345, '-12,345', '-1.23万', '-12.35K'],
+    [999_994, '999,994', '100万', '999.99K'],
+    [999_995, '999,995', '100万', '1M'],
+    [1_234_567, '1,234,567', '123.46万', '1.23M'],
+    [99_999_949, '99,999,949', '9,999.99万', '100M'],
+    [99_999_950, '99,999,950', '1亿', '100M'],
+    [1_234_567_890, '1,234,567,890', '12.35亿', '1.23B'],
+    [9_000_000_000_499_999, '9,000,000,000,499,999', '90,000,000亿', '9,000,000B'],
+    [9_000_000_000_500_000, '9,000,000,000,500,000', '90,000,000.01亿', '9,000,000B'],
+    [9_000_000_004_999_999, '9,000,000,004,999,999', '90,000,000.05亿', '9,000,000B'],
+    [Number.MAX_SAFE_INTEGER, '9,007,199,254,740,991', '90,071,992.55亿', '9,007,199.25B'],
+  ] as const)(
+    'formats %s independently of the UI language',
+    (value, full, chinese, international) => {
+      for (const locale of ['en', 'zh-CN'] as const) {
+        expect(formatTokenCount(value, locale, 'full')).toBe(full);
+        expect(formatTokenCount(value, locale, 'chinese')).toBe(chinese);
+        expect(formatTokenCount(value, locale, 'international')).toBe(international);
+      }
+    }
+  );
+
   it('reuses overview number formats for new values and when switching languages', () => {
     const formatOverviewValues = (locale: SupportedLocale, value: number): string[] => [
       formatNumber(value, locale),

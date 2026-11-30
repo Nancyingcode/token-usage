@@ -9,6 +9,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it } from 'vitest';
 import HourlyActivityChart from '../src/renderer/components/HourlyActivityChart';
+import { TokenDisplayProvider } from '../src/renderer/components/TokenDisplayProvider';
 import { buildHourlyActivity } from '../src/renderer/utils/hourlyActivity';
 import type { UsageSession } from '../src/shared/usageTypes';
 import { createTestI18n } from './helpers/renderWithI18n';
@@ -61,7 +62,7 @@ describe('HourlyActivityChart', () => {
 
     fireEvent.mouseEnter(peakBar);
     expect(screen.getByRole('tooltip').textContent).toContain('14:00–15:00');
-    expect(screen.getByRole('tooltip').textContent).toContain('1.2K tokens');
+    expect(screen.getByRole('tooltip').textContent).toContain('1,200 tokens');
     expect(screen.getByRole('tooltip').textContent).toContain('100%');
     expect(screen.getByRole('tooltip').textContent).toContain('1 session');
     expect(screen.getByRole('tooltip').textContent).toContain('1 active day');
@@ -74,6 +75,26 @@ describe('HourlyActivityChart', () => {
 
     fireEvent.blur(peakBar);
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('abbreviates the hourly summary independently of its exact keyboard detail', () => {
+    localStorage.setItem('codex-token-usage.token-display-unit', 'international');
+    try {
+      render(
+        <I18nextProvider i18n={createTestI18n('zh-CN')}>
+          <TokenDisplayProvider>
+            <HourlyActivityChart activity={buildHourlyActivity([makeSession()])} />
+          </TokenDisplayProvider>
+        </I18nextProvider>
+      );
+      expect(screen.getByText('1.2K Token')).toBeTruthy();
+      const bar = screen.getByTestId('hour-bar-14');
+      fireEvent.focus(bar);
+      expect(screen.getByRole('tooltip').textContent).toContain('1,200 Token');
+      expect(bar.getAttribute('aria-label')).toContain('1,200 Token');
+    } finally {
+      localStorage.removeItem('codex-token-usage.token-display-unit');
+    }
   });
 
   it('provides complete Chinese accessible labels and a non-color peak marker', () => {

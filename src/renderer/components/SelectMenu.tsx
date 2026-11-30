@@ -36,6 +36,7 @@ interface SelectMenuProps<T extends SelectMenuValue> {
   loading?: boolean;
   className?: string;
   fallbackLabel?: string;
+  triggerLabel?: React.ReactNode;
 }
 
 type SelectMenuPlacement = 'top' | 'bottom';
@@ -155,6 +156,7 @@ const SelectMenu = <T extends SelectMenuValue>({
   loading = false,
   className,
   fallbackLabel,
+  triggerLabel,
 }: SelectMenuProps<T>): React.ReactElement => {
   const generatedId = useId();
   const listboxId = `${generatedId}-listbox`;
@@ -387,7 +389,7 @@ const SelectMenu = <T extends SelectMenuValue>({
         onKeyDownCapture={handleTriggerKeyDownCapture}
         onKeyDown={handleTriggerKeyDown}
       >
-        <span className="select-menu-value">{displayLabel}</span>
+        <span className="select-menu-value">{triggerLabel ?? displayLabel}</span>
         {loading ? (
           <LoaderCircle
             className="select-menu-loading-icon"

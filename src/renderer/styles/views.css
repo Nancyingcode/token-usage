@@ -2560,7 +2560,6 @@ code {
 }
 
 .session-diagnosis-timeline-tooltip {
-  opacity: 0;
   pointer-events: none;
   fill: var(--color-text);
   stroke: var(--color-surface);
@@ -2568,11 +2567,6 @@ code {
   paint-order: stroke;
   font-size: var(--font-size-label);
   text-anchor: middle;
-}
-
-.session-diagnosis-timeline-point:hover .session-diagnosis-timeline-tooltip,
-.session-diagnosis-timeline-point:focus-within .session-diagnosis-timeline-tooltip {
-  opacity: 1;
 }
 
 .session-diagnosis-timeline-model-switch line {
@@ -6401,7 +6395,20 @@ code {
 
 .trend-chart {
   height: 13.5rem;
-  padding-inline-start: 2rem;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+/* SVG 的刻度在绘图区外，按相同字体的实际文本宽度为完整数字和两种缩写留位。 */
+.trend-axis-gutter {
+  display: grid;
+  align-self: start;
+  visibility: hidden;
+  font-size: var(--font-size-label);
+}
+
+.trend-axis-gutter > span {
+  grid-area: 1 / 1;
 }
 
 .trend-chart-plot {
@@ -6670,6 +6677,10 @@ code {
 
 .activity-week-day:is(:focus-visible, :hover) .activity-week-tip {
   visibility: visible;
+}
+
+.activity-week-tip > span {
+  display: block;
 }
 
 .activity-history {

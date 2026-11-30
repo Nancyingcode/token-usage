@@ -62,6 +62,17 @@ export const zhCN = {
         waiting: '等待扫描',
       },
     },
+    tokenUnits: {
+      label: 'Token 单位',
+      selected: 'Token 单位，{{unit}}',
+      preview: '预览：{{value}}',
+      options: {
+        full: '完整数字',
+        chinese: '中文（万/亿）',
+        international: '国际（K/M/B）',
+      },
+      short: { full: '完整', chinese: '万/亿', international: 'K/M/B' },
+    },
     compressedData: {
       title: '压缩会话数据',
       scope: '实时数据 + 已导入的压缩数据',
@@ -1059,6 +1070,7 @@ export const zhCN = {
           reasoning: '推理输出 Token',
         },
         tokenPointLabel: '{{series}}，{{value}}，{{time}}',
+        tokenPointValue: '{{value}}（{{exact}}）',
         cachePointLabel: '缓存率 {{value}}，{{time}}',
         modelSwitch: '模型从 {{from}} 切换为 {{to}}',
       },

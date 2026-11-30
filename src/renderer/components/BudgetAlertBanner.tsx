@@ -12,8 +12,9 @@ import type {
 } from '../../shared/budgetTypes';
 import { getProjectName } from '../../shared/usageMath';
 import { ICON_SIZE_LARGE, ICON_SIZE_SMALL } from '../constants/ui';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
-import { formatNumber } from '../utils/formatters';
+import { formatTokenCount } from '../utils/formatters';
 
 interface BudgetAlertBannerProps {
   alerts: BudgetAlert[];
@@ -54,6 +55,7 @@ const BudgetAlertBanner: React.FC<BudgetAlertBannerProps> = ({
   const { t, i18n } = useTranslation('budgets');
   const { t: tCommon } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const policies = new Map(statuses.map(({ policy }) => [policy.id, policy]));
   const hasNotices = alerts.length > 0 || unpricedModels.length > 0;
   const headingId = React.useId();
@@ -111,7 +113,7 @@ const BudgetAlertBanner: React.FC<BudgetAlertBannerProps> = ({
               title={t('alerts.unpricedModels')}
               detail={t('alerts.unpricedTokens', {
                 model: modelId ?? tCommon('value.unknownModel'),
-                tokens: formatNumber(totalTokens, locale),
+                tokens: formatTokenCount(totalTokens, locale, unit),
               })}
               action={
                 modelId ? (

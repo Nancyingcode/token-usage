@@ -5,9 +5,15 @@
 
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
 import type { CacheEfficiency, CacheEfficiencyDay } from '../utils/cacheEfficiency';
-import { createCalendarDateRangeFormatter, formatNumber, formatPercent } from '../utils/formatters';
+import {
+  createCalendarDateRangeFormatter,
+  formatNumber,
+  formatTokenCount,
+  formatPercent,
+} from '../utils/formatters';
 
 interface CacheEfficiencyCardProps {
   efficiency: CacheEfficiency;
@@ -53,6 +59,7 @@ const buildSegmentPath = (segment: TrendPoint[]): string =>
 const CacheEfficiencyCard: React.FC<CacheEfficiencyCardProps> = ({ efficiency }) => {
   const { t, i18n } = useTranslation('analytics');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const formatDateRange = React.useMemo(
     () => createCalendarDateRangeFormatter(locale, 'compact'),
     [locale]
@@ -113,9 +120,9 @@ const CacheEfficiencyCard: React.FC<CacheEfficiencyCardProps> = ({ efficiency })
           className="cache-composition-track"
           role="img"
           aria-label={t('performance.cacheCompositionLabel', {
-            cached: formatNumber(efficiency.cachedInputTokens, locale),
+            cached: formatTokenCount(efficiency.cachedInputTokens, locale, unit),
             cachedRate: formatRate(efficiency.percentage),
-            uncached: formatNumber(efficiency.uncachedInputTokens, locale),
+            uncached: formatTokenCount(efficiency.uncachedInputTokens, locale, unit),
             uncachedRate: formatRate(efficiency.percentage === null ? null : uncachedPercentage),
           })}
         >
@@ -144,15 +151,15 @@ const CacheEfficiencyCard: React.FC<CacheEfficiencyCardProps> = ({ efficiency })
         <ul className="performance-cache-legend" aria-label={t('performance.cacheLegendLabel')}>
           <li className="cached">
             <span>{t('performance.cachedInput')}</span>
-            <strong>{formatNumber(efficiency.cachedInputTokens, locale)}</strong>
+            <strong>{formatTokenCount(efficiency.cachedInputTokens, locale, unit)}</strong>
           </li>
           <li className="uncached">
             <span>{t('performance.uncachedInput')}</span>
-            <strong>{formatNumber(efficiency.uncachedInputTokens, locale)}</strong>
+            <strong>{formatTokenCount(efficiency.uncachedInputTokens, locale, unit)}</strong>
           </li>
           <li className="total">
             <span>{t('performance.totalInput')}</span>
-            <strong>{formatNumber(efficiency.inputTokens, locale)}</strong>
+            <strong>{formatTokenCount(efficiency.inputTokens, locale, unit)}</strong>
           </li>
         </ul>
       </div>
