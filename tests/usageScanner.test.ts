@@ -184,6 +184,36 @@ describe('usageScanner', () => {
     expect(result.summary.sessions).toEqual([]);
   });
 
+  it('starts reading the index while the startup cache is still loading', async () => {
+    let releaseCache!: () => void;
+    const pendingCache = new Promise<undefined>((resolve) => {
+      releaseCache = () => resolve(undefined);
+    });
+    const read = vi.fn((path: string, encoding: 'utf8') => readFile(path, encoding));
+    const scanner = createUsageScanner({
+      cacheStore: { load: () => pendingCache, save: async () => undefined },
+      readFile: read,
+    });
+    const sessionIndexPath = join(testDirectory, 'index');
+    const scan = scanner.scan({ sessionsDir: testDirectory, sessionIndexPath });
+    try {
+      await vi.waitFor(() => expect(read).toHaveBeenCalledWith(sessionIndexPath, 'utf8'));
+    } finally {
+      releaseCache();
+      await scan;
+    }
+  });
+
+  it('delivers a changed scan before starting full-cache serialization', async () => {
+    await writeFile(join(testDirectory, 'first.jsonl'), validSession('first', '2026-07-16'));
+    const save = vi.fn(async () => undefined);
+    const scanner = createUsageScanner({ cacheStore: { load: async () => undefined, save } });
+    const cycle = await scanner.scanCycle({ sessionsDir: testDirectory });
+    expect(cycle.result.summary.sessions).toHaveLength(1);
+    expect(save).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  });
+
   it('hydrates unchanged sessions without rereading JSONL or rewriting their persistent cache', async () => {
     const sessionsDir = join(testDirectory, 'sessions');
     await mkdir(sessionsDir);

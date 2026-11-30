@@ -41,9 +41,9 @@ describe('usage scan cache store', () => {
     await store.save(cache);
 
     await expect(store.load()).resolves.toEqual(cache);
-    expect(await readFile(cachePath, 'utf8')).toContain(
-      `"schemaVersion": ${USAGE_SCAN_CACHE_SCHEMA_VERSION}`
-    );
+    expect((await readFile(cachePath, 'utf8')).trimEnd()).toBe(JSON.stringify(cache));
+    await writeFile(cachePath, JSON.stringify(cache, null, 2));
+    await expect(store.load()).resolves.toEqual(cache);
     await expect(readdir(testDirectory)).resolves.toEqual([CACHE_FILE_NAME]);
   });
 

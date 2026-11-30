@@ -23,7 +23,6 @@ import type {
 // 普通会话和压缩会话都需要从原文重算相同累计值重复上报的用量，并补齐模型与速度统计。
 export const USAGE_SCAN_CACHE_SCHEMA_VERSION = 5;
 
-const JSON_INDENT_SPACES = 2;
 const TEMP_FILE_SUFFIX = '.tmp';
 const TOKEN_USAGE_KEYS: Array<keyof TokenUsage> = [
   'inputTokens',
@@ -221,7 +220,7 @@ export const createUsageScanCacheStore = (cachePath: string): UsageScanCacheStor
   },
   save: async (cache) => {
     // 首次等待 I/O 前固定已校验的快照；避免通过 JSON 往返复制整库占用主进程与内存。
-    const content = `${JSON.stringify(validateCache(cache), null, JSON_INDENT_SPACES)}\n`;
+    const content = JSON.stringify(validateCache(cache));
     const tempPath = `${cachePath}${TEMP_FILE_SUFFIX}`;
     await mkdir(dirname(cachePath), { recursive: true });
 
