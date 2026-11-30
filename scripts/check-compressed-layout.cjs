@@ -3,7 +3,7 @@
  * @description 在隔离的 Electron 窗口中渲染生产组件与 CSS，仅使用合成数据，验证图表比例、活动日历标签、滚动与详情展开。
  */
 const assert = require('node:assert/strict');
-const { mkdtemp, mkdir, readFile, rm, writeFile } = require('node:fs/promises');
+const { mkdtemp, mkdir, rm, writeFile } = require('node:fs/promises');
 const { basename, dirname, join, resolve } = require('node:path');
 const { tmpdir } = require('node:os');
 const { spawn } = require('node:child_process');
@@ -42,6 +42,24 @@ const SPACE_KEY = { key: ' ', code: 'Space', text: ' ', windowsVirtualKeyCode: 3
 const RENDER_WAIT_MS = 100;
 const RENDER_ATTEMPTS = 50;
 const CASES = [
+  {
+    width: 1104,
+    height: 820,
+    locale: 'zh-CN',
+    theme: 'mint-light',
+    scenario: 'none',
+    range: 'short',
+    pricing: 'partial',
+    metricColumns: 2,
+  },
+  {
+    width: 1280,
+    height: 820,
+    locale: 'zh-CN',
+    theme: 'mint-light',
+    scenario: 'none',
+    metricColumns: 4,
+  },
   {
     width: 1264,
     height: 755,
@@ -119,9 +137,26 @@ const checkWithin = (box, container, label) => {
   );
 };
 
-const checkMetricCards = (cards, locale, label) => {
+const checkMetricCards = (cards, fixture, label) => {
   assert.equal(cards.length, 4, `${label}: expected four overview metrics`);
   const [cost, ...otherCards] = cards;
+  if (fixture.metricColumns) {
+    assert.equal(
+      cards.filter((card) => card.top === cost.top).length,
+      fixture.metricColumns,
+      label
+    );
+    assert.ok(
+      cards.every((card) => card.valueLines === 1),
+      `${label}: split metric value`
+    );
+    const widths = cards.map((card) => card.width);
+    assert.ok(
+      Math.max(...widths) - Math.min(...widths) <= GEOMETRY_TOLERANCE,
+      `${label}: uneven standard cards`
+    );
+    if (fixture.pricing === 'partial') assert.equal(cost.value, 'US$129.048');
+  }
   for (const [part, color] of Object.entries(cost.colors)) {
     checkTextContrast(color, cost.background, `${label}: cost ${part}`);
   }
@@ -135,7 +170,7 @@ const checkMetricCards = (cards, locale, label) => {
   }
   assert.equal(
     cost.title,
-    LOCAL_COST_TITLES[locale],
+    LOCAL_COST_TITLES[fixture.locale],
     `${label}: cost should be labeled as a local estimate`
   );
 };
@@ -163,8 +198,10 @@ const runElectron = async () => {
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  let resizeLoopErrors = 0;
   window.webContents.on('console-message', (details) => {
     if (details.level === 'error') {
+      if (details.message.startsWith('ResizeObserver loop')) resizeLoopErrors++;
       process.stderr.write(`${details.message}\n`);
     }
   });
@@ -212,7 +249,14 @@ const runElectron = async () => {
     });
     const metricCards = Array.from(document.querySelectorAll('.overview-grid .metric-card'), (card) => {
       const title = card.querySelector('.metric-copy p');
+      const amount = card.querySelector('.metric-copy strong');
+      const valueRange = document.createRange();
+      valueRange.selectNodeContents(amount);
+      const { top, width } = card.getBoundingClientRect();
       return {
+        top, width,
+        value: amount.textContent,
+        valueLines: new Set(Array.from(valueRange.getClientRects(), (rect) => rect.top)).size,
         background: getComputedStyle(card).backgroundColor,
         title: title.textContent,
         colors: {
@@ -222,7 +266,16 @@ const runElectron = async () => {
         },
       };
     });
+    const navGroupStyle = getComputedStyle(document.querySelector('.nav-group-title'));
+    const headingStyle = getComputedStyle(document.querySelector('main h1'));
+    const tickType = (selector) => {
+      const style = getComputedStyle(document.querySelector(selector));
+      return [style.fontFamily, style.fontSize, style.fontVariantNumeric];
+    };
     return { plot: box('.trend-chart-plot'), chart: box('.chart-panel'), calendar: box('.activity-panel'),
+      navGroupType: [navGroupStyle.fontSize, navGroupStyle.fontWeight, navGroupStyle.letterSpacing],
+      headingType: [headingStyle.fontSize, headingStyle.letterSpacing],
+      axisType: tickType('.trend-y-axis text'), gutterType: tickType('.trend-axis-gutter span'),
       chartBackground: getComputedStyle(document.querySelector('.chart-panel')).backgroundColor,
       tickLabels, gridY, peak: box('.trend-peak-label'),
       peakColor: getComputedStyle(document.querySelector('.trend-peak-label')).fill,
@@ -372,6 +425,116 @@ const runElectron = async () => {
         clientWidth: notice.clientWidth,
       };
     })()`);
+  const checkLongMetric = async () => {
+    const previousResizeErrors = resizeLoopErrors;
+    const evaluate = (fn, ...args) =>
+      window.webContents.executeJavaScript(
+        `(${fn.toString()})(document, ...${JSON.stringify(args)})`
+      );
+    const settleLayout = () =>
+      evaluate(
+        (doc) =>
+          new Promise((resolve) =>
+            doc.defaultView.requestAnimationFrame(() =>
+              doc.defaultView.requestAnimationFrame(resolve)
+            )
+          )
+      );
+    // 只改变展示输入和容器宽度，复用同一组生产卡片来验证字体交换或数值更新后的重排。
+    const previousValue = await evaluate((doc) => {
+      const value = doc.querySelector('.metric-readout strong');
+      const previous = value.textContent;
+      value.textContent = 'US$11,874.2664';
+      return previous;
+    });
+    const readLayout = () =>
+      evaluate((doc) => {
+        const cards = [...doc.querySelectorAll('.overview-summary .metric-card')];
+        const readout = cards[0].querySelector('.metric-readout');
+        return {
+          columns: cards.filter((card) => card.offsetTop === cards[0].offsetTop).length,
+          hiddenWidth: readout.scrollWidth - readout.clientWidth,
+          scrollLeft: readout.scrollLeft,
+          focused: doc.activeElement === readout && readout.matches(':focus-visible'),
+        };
+      });
+    await settleLayout();
+    const wide = await readLayout();
+    assert.equal(wide.columns, 4, 'Long cost should borrow space from adjacent metrics');
+    assert.equal(wide.hiddenWidth, 0, 'Long cost should fit without scrolling in a wide row');
+    const stressOriginals = await evaluate((doc) => {
+      const cards = [...doc.querySelectorAll('.overview-summary .metric-card')];
+      const readouts = cards.map((card) => card.querySelector('.metric-readout strong'));
+      const originals = readouts.map((readout) => readout.textContent);
+      const values = ['US$1,234,567.1234', '47,091,200', '1,811,200', '11'];
+      readouts.forEach((readout, index) => {
+        readout.textContent = values[index];
+      });
+      return originals;
+    });
+    await settleLayout();
+    const stressPositions = await evaluate((doc) =>
+      [...doc.querySelectorAll('.overview-summary .metric-card')].map((card) => {
+        const { top, left } = card.getBoundingClientRect();
+        return { top, left };
+      })
+    );
+    const rowCounts = new Map();
+    for (const [index, position] of stressPositions.entries()) {
+      const previous = stressPositions[index - 1];
+      assert.ok(
+        !previous ||
+          position.top > previous.top ||
+          (position.top === previous.top && position.left > previous.left),
+        'Long cost must preserve the reading order of all four metrics'
+      );
+      rowCounts.set(position.top, (rowCounts.get(position.top) ?? 0) + 1);
+    }
+    assert.ok(
+      ['4', '2,2', '1,1,1,1'].includes([...rowCounts.values()].join(',')),
+      'Long cost should reflow into complete rows'
+    );
+    await evaluate((doc, values) => {
+      doc.querySelectorAll('.overview-summary .metric-readout strong').forEach((readout, index) => {
+        readout.textContent = values[index];
+      });
+      doc.querySelector('.overview-summary').style.inlineSize = '10rem';
+      [...doc.querySelectorAll('.nav-list button')].at(-1).focus();
+    }, stressOriginals);
+    await settleLayout();
+    const narrow = await readLayout();
+    assert.equal(narrow.columns, 1);
+    assert.ok(narrow.hiddenWidth > 0, 'Expected an overflowing single-column value');
+    await pressKey(TAB_KEY);
+    assert.ok((await readLayout()).focused, 'Overflowing value is unreachable with Tab');
+    const right = { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 };
+    for (
+      let step = 0;
+      step < RENDER_ATTEMPTS &&
+      (await readLayout()).scrollLeft < narrow.hiddenWidth - GEOMETRY_TOLERANCE;
+      step++
+    ) {
+      await pressKey(right);
+    }
+    assert.ok(
+      (await readLayout()).scrollLeft >= narrow.hiddenWidth - GEOMETRY_TOLERANCE,
+      'Last digit is unreachable'
+    );
+    await pressKey(TAB_KEY);
+    assert.ok(!(await readLayout()).focused, 'Tab cannot leave the value');
+    await evaluate((doc, value) => {
+      doc.querySelector('.metric-readout strong').textContent = value;
+      doc.querySelector('.overview-summary').style.removeProperty('inline-size');
+      [...doc.querySelectorAll('.nav-list button')].at(-1).focus();
+    }, previousValue);
+    await settleLayout();
+    await pressKey(TAB_KEY);
+    assert.ok(
+      await evaluate((doc) => doc.activeElement.matches('.pricing-quality-notice summary')),
+      'Fitting values added a Tab stop'
+    );
+    assert.equal(resizeLoopErrors, previousResizeErrors, 'Resizing metric cards caused a loop');
+  };
   const savePricingScreenshot = async (label, notice) => {
     const x = Math.floor(notice.box.left) - PRICING_PREVIEW_PADDING;
     const y = Math.floor(notice.heading.top) - PRICING_PREVIEW_PADDING;
@@ -514,14 +677,38 @@ const runElectron = async () => {
       await window.webContents.executeJavaScript(
         `document.documentElement.dataset.theme = ${JSON.stringify(fixture.theme)}`
       );
+      const readyFonts = await window.webContents.executeJavaScript(`(async () => {
+        await document.fonts.ready;
+        return [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family);
+      })()`);
+      assert.ok(
+        readyFonts.some((name) => name.includes('Token Usage Inter')),
+        'Missing bundled Inter'
+      );
+      if (fixture.locale === 'zh-CN') {
+        assert.ok(
+          readyFonts.some((name) => name.includes('Token Usage Source Han')),
+          'Missing bundled Chinese font'
+        );
+      }
       await new Promise((resolveWait) => setTimeout(resolveWait, RENDER_WAIT_MS));
       const pricingSuffix = fixture.pricing ? `-pricing-${fixture.pricing}` : '';
       const rangeSuffix = fixture.range ? `-${fixture.range}` : '';
       const weeks = fixture.range === 'short' ? 3 : 53;
       const label = `${fixture.width}x${fixture.height}-${fixture.locale}-${fixture.theme}-${fixture.scenario}${rangeSuffix}${pricingSuffix}`;
       const closed = await measure();
-      checkMetricCards(closed.metricCards, fixture.locale, label);
+      checkMetricCards(closed.metricCards, fixture, label);
+      assert.deepEqual(closed.gutterType, closed.axisType, `${label}: Y-axis measurement font`);
+      if (fixture.metricColumns) {
+        assert.deepEqual(closed.navGroupType, ['12px', '600', 'normal'], label);
+        assert.deepEqual(
+          closed.headingType,
+          [fixture.metricColumns === 2 ? '30px' : '34px', 'normal'],
+          label
+        );
+      }
       await saveScreenshot(label);
+      if (fixture.metricColumns === 4) await checkLongMetric();
       const hasPartialPricing = fixture.pricing === 'partial';
       const pricingGap = hasPartialPricing ? await checkPricingNotice(fixture, label) : undefined;
       check(closed, label, weeks);
@@ -615,26 +802,25 @@ const main = async () => {
     const useAppFixture = checkMotion || checkWorkspaces;
     const fixtureName = useAppFixture ? 'rendererMotionFixture.tsx' : 'compressedLayoutFixture.tsx';
     await require('esbuild').build({
-      entryPoints: [join(WORKSPACE, 'tests/nodeHelpers', fixtureName)],
+      entryPoints: {
+        fixture: join(WORKSPACE, 'tests/nodeHelpers', fixtureName),
+        global: join(WORKSPACE, 'src/renderer/styles.css'),
+      },
       tsconfig: join(WORKSPACE, 'tsconfig.web.json'),
-      outfile: join(directory, 'fixture.js'),
+      outdir: directory,
+      loader: { '.woff2': 'file' },
       bundle: true,
       platform: 'browser',
       format: 'iife',
       jsx: 'automatic',
       define: { 'process.env.NODE_ENV': '"production"' },
     });
-    const styles = await Promise.all(
-      ['tokens', 'base', 'shell', 'components', 'views'].map((name) =>
-        readFile(join(WORKSPACE, `src/renderer/styles/${name}.css`), 'utf8')
-      )
-    );
     const staticStyles = checkMotion
       ? ''
       : '*,*::before,*::after {animation:none !important;transition:none !important;}';
     await writeFile(
       join(directory, 'index.html'),
-      `<!doctype html><html><head><meta charset="UTF-8"><style>${styles.join('\n')}\n${staticStyles}</style>${useAppFixture ? '<link rel="stylesheet" href="fixture.css">' : ''}</head><body><div id="root"></div><script>window.addEventListener('error', (event) => console.error(event.message));</script><script src="fixture.js"></script></body></html>`
+      `<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="global.css">${useAppFixture ? '<link rel="stylesheet" href="fixture.css">' : ''}<style>${staticStyles}</style></head><body><div id="root"></div><script>window.addEventListener('error', (event) => console.error(event.message));</script><script src="fixture.js"></script></body></html>`
     );
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
@@ -660,7 +846,8 @@ const main = async () => {
     const checked = resolve(directory);
     assert.equal(dirname(checked), resolve(tmpdir()));
     assert.ok(basename(checked).startsWith(TEMP_PREFIX));
-    await rm(checked, { recursive: true, force: true });
+    // Windows 有时在 Electron 退出后才释放该临时配置目录中的词典句柄。
+    await rm(checked, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
   }
 };
 

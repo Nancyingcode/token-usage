@@ -169,6 +169,12 @@
   text-transform: uppercase;
 }
 
+.nav-group-title:lang(zh) {
+  font-size: var(--font-size-nav-group-zh);
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
 .nav-item {
   position: relative;
   width: 100%;

@@ -148,6 +148,9 @@ const checkRendererMotion = async (
       'loading the motion fixture'
     );
     await waitFor('.page-stack--overview .trend-hit-target');
+    await evaluate(async () => {
+      await document.fonts.ready;
+    });
     await paint();
     assert.deepEqual(
       await evaluate(() => ({
@@ -229,6 +232,23 @@ const checkRendererMotion = async (
       }
       await navigate('sessions');
       await waitFor('.sessions-heading h1');
+      if (size === DEFAULT_SESSION_WINDOW) {
+        await click(SESSION_DETAILS);
+        await waitFor('.session-effort-table tbody th');
+        const model = await evaluate(() => {
+          const cell = document.querySelector('.session-effort-table tbody th');
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return {
+            name: cell.textContent,
+            lines: range.getClientRects().length,
+            width: cell.clientWidth - parseFloat(getComputedStyle(cell).paddingInlineEnd),
+          };
+        });
+        assert.equal(model.name, 'codex-preview-2026-11-18');
+        assert.ok(model.width >= 200 && model.lines === 1, `Model cell: ${JSON.stringify(model)}`);
+        await click(SESSION_DETAILS);
+      }
       const themeColors = await evaluate(() =>
         [
           ['.sidebar-brand strong', '.sidebar'],

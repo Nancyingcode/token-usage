@@ -12,6 +12,7 @@ import { createTestI18n } from '../helpers/renderWithI18n';
 
 const params = new URLSearchParams(window.location.search);
 const locale = params.get('locale') === 'en' ? 'en' : 'zh-CN';
+document.documentElement.lang = locale;
 const scenario = params.get('scenario');
 const partialPricing = params.get('pricing') === 'partial';
 const shortRange =
