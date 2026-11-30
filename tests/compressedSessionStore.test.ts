@@ -18,6 +18,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCompressedSessionStore } from '../src/main/compressedSessionStore';
+import { createThreadedOriginalHasher } from '../src/main/originalHasher';
 import { parseSessionJsonlAsync } from '../src/main/sessionParser';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -458,6 +459,45 @@ describe('compressed session store', () => {
       sessionsDir
     );
     expect(parseSession).not.toHaveBeenCalled();
+  });
+
+  it('closes both cached-original hashers before reporting a failed restore', async () => {
+    const files = await Promise.all(
+      ['first', 'second'].map(async (name) => {
+        const path = join(sessionsDir, `${name}.jsonl.zst`);
+        await writeFile(path, validSession(10));
+        return path;
+      })
+    );
+    await makeStore().importFiles(sessionsDir, files);
+    const close = vi.fn(async () => undefined);
+    const hash = vi.fn(async () => {
+      throw new Error('worker read failed');
+    });
+    const createOriginalHasher = vi.fn(() => ({ hash, close }));
+    const store = createCompressedSessionStore({ storageDir, createOriginalHasher });
+    await expect(store.load(sessionsDir)).rejects.toThrow('worker read failed');
+    expect(createOriginalHasher).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  it('verifies the full original in a worker and rejects corruption of the same size', async () => {
+    const source = join(sessionsDir, 'threaded.jsonl.zst');
+    await writeFile(source, validSession(10));
+    const imported = await makeStore().importFiles(sessionsDir, [source]);
+    const script = new URL('../src/main/originalHashWorker.mjs', import.meta.url);
+    const store = () =>
+      createCompressedSessionStore({
+        storageDir,
+        createOriginalHasher: () => createThreadedOriginalHasher(script, 16),
+      });
+    await expect(store().load(sessionsDir)).resolves.toEqual(imported.snapshot);
+    const { manifest, rootDirectory } = await readManifest(storageDir);
+    await writeFile(
+      join(rootDirectory, Object.values(manifest.entries)[0].localRelativePath),
+      validSession(11)
+    );
+    await expect(store().load(sessionsDir)).rejects.toThrow('integrity');
   });
 
   it('verifies cached originals using one fixed buffer without reading complete files into memory', async () => {
