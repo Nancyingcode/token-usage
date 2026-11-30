@@ -189,7 +189,8 @@ const registerUsageIpc = ({
     const deliver = (result: UsageScanResult): void => {
       if (window.isDestroyed() || frame.isDestroyed() || frame.detached) return;
       if (getWindow()?.webContents.mainFrame !== frame || lastDelivered === result) return;
-      frame.send(USAGE_UPDATED_CHANNEL, result);
+      // 字符串可穿过 preload 的隔离边界，避免 contextBridge 深拷贝全部用量片段。
+      frame.send(USAGE_UPDATED_CHANNEL, JSON.stringify(result));
       lastDelivered = result;
     };
     deliverUsage = deliver;

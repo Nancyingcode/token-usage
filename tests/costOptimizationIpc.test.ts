@@ -224,8 +224,8 @@ describe('cost optimization IPC', () => {
     const later = { ...SNAPSHOT_USAGE_RESULT, sessionsDir: 'D:/other' };
     harness.emitUsage(later);
     expect(harness.send.mock.calls).toEqual([
-      [USAGE_UPDATED_CHANNEL, SNAPSHOT_USAGE_RESULT],
-      [USAGE_UPDATED_CHANNEL, later],
+      [USAGE_UPDATED_CHANNEL, JSON.stringify(SNAPSHOT_USAGE_RESULT)],
+      [USAGE_UPDATED_CHANNEL, JSON.stringify(later)],
     ]);
   });
 
@@ -242,9 +242,54 @@ describe('cost optimization IPC', () => {
     initial.resolve(SNAPSHOT_USAGE_RESULT);
     await expect(ack).resolves.toBeUndefined();
     expect(harness.send.mock.calls).toEqual([
-      [USAGE_UPDATED_CHANNEL, first],
-      [USAGE_UPDATED_CHANNEL, second],
+      [USAGE_UPDATED_CHANNEL, JSON.stringify(first)],
+      [USAGE_UPDATED_CHANNEL, JSON.stringify(second)],
     ]);
+  });
+
+  it('transports optional properties as absent and preserves explicit business values', async () => {
+    const harness = makeIpcHarness();
+    registerUsageIpc(harness.dependencies);
+    await harness.startUpdates();
+    const warning = { code: 'malformed-jsonl' as const, sourceFile: undefined, line: 1 };
+    const effort = {
+      modelId: null,
+      effort: '',
+      turnCount: 0,
+      totalTokens: null,
+      reasoningOutputTokens: 0,
+    };
+    const slice = {
+      ...SNAPSHOT_USAGE_RESULT.summary.totals,
+      occurredAt: SNAPSHOT_USAGE_RESULT.scannedAt,
+      pricingRequests: { sample: { ...SNAPSHOT_USAGE_RESULT.summary.totals } },
+    };
+    const session = {
+      ...SNAPSHOT_USAGE_RESULT.summary.totals,
+      sessionId: 'session',
+      projectName: '项目',
+      projectPath: '',
+      sourceFile: 'session.jsonl',
+      eventCount: 0,
+      startedAt: SNAPSHOT_USAGE_RESULT.scannedAt,
+      endedAt: SNAPSHOT_USAGE_RESULT.scannedAt,
+      threadName: undefined,
+      usageSlices: [slice],
+      turnOutcomes: [],
+      reasoningEfforts: [effort],
+      warnings: [warning],
+    };
+    const result = {
+      ...SNAPSHOT_USAGE_RESULT,
+      summary: { ...SNAPSHOT_USAGE_RESULT.summary, sessions: [session] },
+    };
+    harness.emitUsage(result);
+    const [, payload] = harness.send.mock.lastCall ?? [];
+    expect(typeof payload).toBe('string');
+    const decoded = JSON.parse(payload) as typeof result;
+    expect(decoded).toEqual(result);
+    expect(decoded.summary.sessions[0]).not.toHaveProperty('threadName');
+    expect(decoded.summary.sessions[0].reasoningEfforts[0]).toStrictEqual(effort);
   });
 
   it('continues delivering updates after the initial read fails', async () => {
@@ -253,7 +298,9 @@ describe('cost optimization IPC', () => {
     registerUsageIpc(harness.dependencies);
     await expect(harness.startUpdates()).rejects.toThrow('initial failed');
     harness.emitUsage(SNAPSHOT_USAGE_RESULT);
-    expect(harness.send.mock.calls).toEqual([[USAGE_UPDATED_CHANNEL, SNAPSHOT_USAGE_RESULT]]);
+    expect(harness.send.mock.calls).toEqual([
+      [USAGE_UPDATED_CHANNEL, JSON.stringify(SNAPSHOT_USAGE_RESULT)],
+    ]);
   });
 
   it('drops pending work from the previous document or a disposed registration', async () => {
@@ -273,7 +320,9 @@ describe('cost optimization IPC', () => {
     dispose();
     last.resolve(SNAPSHOT_USAGE_RESULT);
     await pending;
-    expect(harness.send.mock.calls).toEqual([[USAGE_UPDATED_CHANNEL, SNAPSHOT_USAGE_RESULT]]);
+    expect(harness.send.mock.calls).toEqual([
+      [USAGE_UPDATED_CHANNEL, JSON.stringify(SNAPSHOT_USAGE_RESULT)],
+    ]);
   });
 
   it('routes theme reads and writes and publishes updated snapshots', async () => {

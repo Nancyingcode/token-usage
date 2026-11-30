@@ -108,7 +108,8 @@ const mountApp = (
     value: {
       startUsageUpdates,
       scan,
-      onUsageUpdated,
+      onUsageUpdated: (listener: (payload: string) => void) =>
+        onUsageUpdated((result) => listener(JSON.stringify(result))),
       budgets: { onNavigate: unsubscribe },
       window: { getState: async () => ({ isMaximized: false }), onStateChanged: unsubscribe },
       compressedData: {

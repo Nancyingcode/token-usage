@@ -241,8 +241,9 @@ const AppShell: React.FC = () => {
     let active = true;
     let receivedUpdate = false;
     const needsInitialUsage = (): boolean => active && !receivedUpdate;
-    const unsubscribe = window.codexUsage.onUsageUpdated((nextResult) => {
+    const unsubscribe = window.codexUsage.onUsageUpdated((snapshotJson) => {
       if (!active) return;
+      const nextResult = JSON.parse(snapshotJson) as UsageScanResult;
       receivedUpdate = true;
       setResult(nextResult);
       setError(null);

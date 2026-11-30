@@ -15,7 +15,11 @@ import type { UsageSourceChange } from '../shared/costOptimizationTypes';
 import { isRecord } from '../shared/runtimeTypes';
 import type { UsageSession } from '../shared/usageTypes';
 import { parseSessionJsonlAsync } from './sessionParser';
-import { createLocalOriginalHasher, type OriginalHasher } from './originalHasher';
+import {
+  createLocalOriginalHasher,
+  THREADED_HISTORY_MIN_BYTES,
+  type OriginalHasher,
+} from './originalHasher';
 import { createUsageScanCacheStore, USAGE_SCAN_CACHE_SCHEMA_VERSION } from './usageScanCacheStore';
 import {
   assertManagedPath,
@@ -35,8 +39,9 @@ const STAGING_DIRECTORY = 'staging';
 const JSON_INDENT_SPACES = 2;
 // 每个任务最多同时持有两份解压窗口与解析文本；不随待导入文件数增长。
 const MAX_CONCURRENT_ZSTD_IMPORTS = 2;
-// 本地恢复最多保留两份读取/解析窗口；缓存命中仅逐块校验，避免启动内存随原文总量增长。
+// 小库或需解析全文时最多保留两份读取窗口；大库全部命中时只需要有界的分块缓冲区。
 const MAX_CONCURRENT_LOCAL_LOADS = 2;
+const MAX_CONCURRENT_CACHED_VERIFICATIONS = 4;
 // 1 MiB 分块兼顾 Electron 文件读取开销与单次哈希耗时；每个 worker 跨文件复用，分配量不随副本数增长。
 const LOCAL_VERIFICATION_BUFFER_BYTES = 1_048_576;
 const RAW_VERSION_PATTERN = /^raw\/[\da-f-]+\.jsonl$/;
@@ -250,6 +255,18 @@ export const createCompressedSessionStore = (
     let cacheNeedsRebuild = false;
     const entries = Object.values(manifest.entries);
     const historyBytes = entries.reduce((total, entry) => total + entry.size, 0);
+    const cachedEntries =
+      parsedCache?.sessionsDir === sessionsDir ? parsedCache.entries : undefined;
+    const getCachedSession = (entry: ImportedFileEntry): UsageSession | undefined => {
+      const cached = cachedEntries?.[entry.sourceFile];
+      return cached?.fingerprint === entry.contentSha256 ? cached.session : undefined;
+    };
+    const verifyLargeCachedHistory =
+      historyBytes >= THREADED_HISTORY_MIN_BYTES &&
+      entries.every((entry) => getCachedSession(entry) !== undefined);
+    const concurrency = verifyLargeCachedHistory
+      ? MAX_CONCURRENT_CACHED_VERIFICATIONS
+      : MAX_CONCURRENT_LOCAL_LOADS;
     const createHasher = dependencies.createOriginalHasher ?? createLocalOriginalHasher;
     let nextEntryIndex = 0;
     const readEntry = async (
@@ -258,14 +275,11 @@ export const createCompressedSessionStore = (
     ): Promise<void> => {
       const rawPath = join(rootDirectory, entry.localRelativePath);
       await assertManagedPath(storageDir, rawPath);
-      const cached =
-        parsedCache?.sessionsDir === sessionsDir
-          ? parsedCache.entries[entry.sourceFile]
-          : undefined;
+      const cachedSession = getCachedSession(entry);
       let session: UsageSession;
-      if (cached?.fingerprint === entry.contentSha256) {
+      if (cachedSession) {
         await verifyCachedOriginal(rawPath, entry, getHasher());
-        session = cached.session;
+        session = cachedSession;
       } else {
         const content = await readFile(rawPath);
         if (content.length !== entry.size || getContentHash(content) !== entry.contentSha256) {
@@ -291,7 +305,7 @@ export const createCompressedSessionStore = (
       }
     };
     const workers = await Promise.allSettled(
-      Array.from({ length: Math.min(MAX_CONCURRENT_LOCAL_LOADS, entries.length) }, worker)
+      Array.from({ length: Math.min(concurrency, entries.length) }, worker)
     );
     const failedWorker = workers.find((result) => result.status === 'rejected');
     if (failedWorker?.status === 'rejected') {

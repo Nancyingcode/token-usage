@@ -271,8 +271,8 @@ Object.defineProperty(window, 'codexUsage', {
   value: {
     startUsageUpdates: async () => usageListener?.(result),
     scan: async () => result,
-    onUsageUpdated: (listener: (next: UsageScanResult) => void) => {
-      usageListener = listener;
+    onUsageUpdated: (listener: (snapshotJson: string) => void) => {
+      usageListener = (result) => listener(JSON.stringify(result));
       return () => {
         usageListener = undefined;
       };
