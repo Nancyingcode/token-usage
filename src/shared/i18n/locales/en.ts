@@ -840,7 +840,7 @@ export const en = {
     },
     overview: {
       metrics: 'Cost optimization summary',
-      currentCost: 'Current cost',
+      currentCost: 'Local estimated cost',
       pricingCoverage: 'Pricing coverage',
       assumedPricingCoverage: 'Exact {{exact}} · unknown-model assumption {{assumed}}',
       periodEndForecast: 'Period-end forecast',
@@ -858,9 +858,12 @@ export const en = {
       pricingGateTitle: 'Complete model pricing to unlock reliable totals',
       pricingGateDescription: 'Coverage is {{current}}%; analysis requires at least {{required}}%.',
       forecastSummary: 'Forecast summary',
-      forecastRange: '{{value}} projected spend · {{interval}}',
+      forecastRange: 'Next {{days}} days: {{value}} · daily {{interval}}',
+      forecastBounds: 'Lower {{lower}}, estimate {{estimate}}, upper {{upper}}',
+      forecastPricing:
+        'History pricing coverage is {{coverage}}. Complete pricing to see the forecast.',
       budgetCrossing: 'Expected to cross {{limit}} on {{date}}.',
-      noBudgetCrossing: 'No configured cost budget is expected to be crossed.',
+      noBudgetCrossing: 'No budget crossing reported for this forecast.',
       topRecommendations: 'Top recommendations',
       topRecommendationsDescription: 'Largest explainable opportunities first.',
       noRecommendations: 'No recommendation meets the current savings threshold.',
