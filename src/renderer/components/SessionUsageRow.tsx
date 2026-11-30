@@ -10,7 +10,8 @@ import type { SupportedLocale } from '../../shared/i18n/locale';
 import { UNKNOWN_PROJECT_KEY } from '../../shared/usageMath';
 import type { UsageSession } from '../../shared/usageTypes';
 import { ICON_SIZE_SMALL } from '../constants/ui';
-import { formatNumber, formatShortDateTime } from '../utils/formatters';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
+import { formatNumber, formatShortDateTime, formatTokenCount } from '../utils/formatters';
 import SessionExecutionDetails from './SessionExecutionDetails';
 import type { UsageRowDetailField } from './UsageRowDetails';
 
@@ -32,6 +33,7 @@ const shortId = (id: string): string =>
     : id;
 
 const SessionUsageRow = ({ session, maxPageTokens, locale, diagnosis }: SessionUsageRowProps) => {
+  const { unit } = useTokenDisplay();
   const { t } = useTranslation('analytics');
   const { t: tCommon } = useTranslation('common');
   const { t: tDiagnosis } = useTranslation('costOptimization');
@@ -72,6 +74,15 @@ const SessionUsageRow = ({ session, maxPageTokens, locale, diagnosis }: SessionU
       { label: t('sessions.input'), value: formatNumber(session.inputTokens, locale) },
       { label: t('sessions.cached'), value: formatNumber(session.cachedInputTokens, locale) },
       { label: t('sessions.output'), value: formatNumber(session.outputTokens, locale) },
+      ...(unit === 'full'
+        ? []
+        : [
+            { label: t('sessions.total'), value: formatNumber(session.totalTokens, locale) },
+            {
+              label: t('sessions.execution.reasoningTokens'),
+              value: formatNumber(session.reasoningOutputTokens, locale),
+            },
+          ]),
       { label: t('sessions.date'), value: date },
       { label: t('sessions.project'), value: projectName },
     ];
@@ -154,7 +165,7 @@ const SessionUsageRow = ({ session, maxPageTokens, locale, diagnosis }: SessionU
           {date}
         </span>
         <div className="session-list-total" role="cell" aria-colindex={4}>
-          <strong>{formatNumber(session.totalTokens, locale)}</strong>
+          <strong>{formatTokenCount(session.totalTokens, locale, unit)}</strong>
           <span className="session-usage-bar" aria-hidden="true">
             <span style={{ inlineSize: `${totalShare}%` }} />
           </span>

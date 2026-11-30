@@ -1,6 +1,6 @@
 /**
  * @file 应用工具栏
- * @description 组合时间范围、语言、扫描状态和刷新操作，并保持键盘与辅助技术可用性。
+ * @description 组合时间范围、Token 单位、语言、扫描状态和刷新操作，并保持键盘与辅助技术可用性。
  */
 import React from 'react';
 import { RefreshCw } from 'lucide-react';
@@ -16,6 +16,7 @@ import DateRangeDialog from './DateRangeDialog';
 import LanguageSelector from './LanguageSelector';
 import SelectMenu from './SelectMenu';
 import type { ViewKey } from './Sidebar';
+import TokenUnitSelector from './TokenUnitSelector';
 
 interface PeriodLabels {
   ariaLabel: string;
@@ -244,6 +245,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
         {showPresetToggle ? (
           <PeriodToggle period={period} onPeriodChange={onPeriodChange} labels={periodLabels} />
         ) : null}
+        {activeView !== 'wrapped' ? <TokenUnitSelector placement="toolbar" /> : null}
         <LanguageSelector
           locale={locale}
           onChange={(nextLocale) => void handleLocaleChange(nextLocale)}

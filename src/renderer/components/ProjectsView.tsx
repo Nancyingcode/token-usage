@@ -9,6 +9,7 @@ import { UNKNOWN_PROJECT_KEY } from '../../shared/usageMath';
 import type { UsageDateRange, UsageProject } from '../../shared/usageTypes';
 import { ICON_SIZE_SMALL } from '../constants/ui';
 import { useResultEntrance } from '../hooks/useResultEntrance';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { useUsageTableFocus } from '../hooks/useUsageTableFocus';
 import { resolveRendererLocale } from '../i18n';
 import {
@@ -16,6 +17,7 @@ import {
   formatNumber,
   formatPercent,
   formatShortDateTime,
+  formatTokenCount,
 } from '../utils/formatters';
 import {
   buildProjectChartEntries,
@@ -119,6 +121,7 @@ export const buildProjectDonutSegments = (
 };
 
 const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, dateRange, onProjectSelect }) => {
+  const { unit } = useTokenDisplay();
   const { t, i18n } = useTranslation('analytics');
   const { t: tCommon } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
@@ -161,7 +164,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, dateRange, onProj
   const topProject = chartEntries[0];
   const activeProjectKey = hoveredProjectKey ?? focusedProjectKey;
   const activeSegment = segments.find(({ key }) => key === activeProjectKey);
-  const formattedTotalTokens = formatNumber(totalTokens, locale);
+  const formattedTotalTokens = formatTokenCount(totalTokens, locale, unit);
   const formattedProjectCount = formatNumber(projects.length, locale);
   const isCenterTooltipVisible = isCenterHovered || isCenterFocused;
   const unknownDateLabel = tCommon('value.unknownDate');
@@ -360,7 +363,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, dateRange, onProj
                 role="tooltip"
               >
                 <span>{t('projects.totalTokens')}</span>
-                <strong>{formattedTotalTokens}</strong>
+                <strong>{formatNumber(totalTokens, locale)}</strong>
               </div>
             ) : null}
             {activeSegment ? (
@@ -542,11 +545,35 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, dateRange, onProj
                     ...(projectPath
                       ? [{ label: t('projects.path'), value: projectPath, fullWidth: true }]
                       : []),
+                    ...(unit === 'full'
+                      ? []
+                      : [
+                          {
+                            label: t('projects.totalTokens'),
+                            value: formatNumber(project.totalTokens, locale),
+                          },
+                          {
+                            label: t('overview.input'),
+                            value: formatNumber(project.inputTokens, locale),
+                          },
+                          {
+                            label: t('overview.cached'),
+                            value: formatNumber(project.cachedInputTokens, locale),
+                          },
+                          {
+                            label: t('overview.output'),
+                            value: formatNumber(project.outputTokens, locale),
+                          },
+                        ]),
                     { label: t('projects.share'), value: share },
                     { label: t('projects.sessions'), value: sessions },
                     {
                       label: t('projects.averageTokens'),
-                      value: formatNumber(Math.round(row.averageTokensPerSession), locale),
+                      value: formatTokenCount(
+                        Math.round(row.averageTokensPerSession),
+                        locale,
+                        unit
+                      ),
                     },
                     {
                       label: t('projects.cacheRatio'),
@@ -572,7 +599,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ projects, dateRange, onProj
                         </UsageRowDetails>
                       </th>
                       <td className="table-cell--numeric usage-table-total">
-                        {formatNumber(project.totalTokens, locale)}
+                        {formatTokenCount(project.totalTokens, locale, unit)}
                       </td>
                       <td className="table-cell--numeric project-secondary-column">{share}</td>
                       <td className="table-cell--numeric project-secondary-column">{sessions}</td>

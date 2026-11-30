@@ -338,6 +338,7 @@
 }
 
 .language-selector .select-menu-trigger,
+.toolbar-token-units .select-menu-trigger,
 .overview-period-menu .select-menu-trigger {
   min-height: var(--control-height-compact);
   padding: 0 1.625rem 0 var(--space-2);
@@ -375,6 +376,12 @@
 
 .overview-period-menu {
   display: none;
+}
+
+@media (max-width: 1180px) {
+  .toolbar-token-units .token-unit-prefix {
+    display: none;
+  }
 }
 
 @media (max-width: 960px) {

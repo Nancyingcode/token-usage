@@ -17,9 +17,9 @@ export interface UsagePeriodStorage {
 const isUsagePeriod = (value: string | null): value is UsagePeriod =>
   value === 'today' || value === 'week' || value === 'month' || value === 'total';
 
-export const loadUsagePeriodPreference = (storage: UsagePeriodStorage): UsagePeriod => {
+export const loadUsagePeriodPreference = (storage?: UsagePeriodStorage): UsagePeriod => {
   try {
-    const storedPeriod = storage.getItem(USAGE_PERIOD_STORAGE_KEY);
+    const storedPeriod = (storage ?? window.localStorage).getItem(USAGE_PERIOD_STORAGE_KEY);
     return isUsagePeriod(storedPeriod) ? storedPeriod : DEFAULT_USAGE_PERIOD;
   } catch {
     return DEFAULT_USAGE_PERIOD;
@@ -28,10 +28,10 @@ export const loadUsagePeriodPreference = (storage: UsagePeriodStorage): UsagePer
 
 export const saveUsagePeriodPreference = (
   period: UsagePeriod,
-  storage: UsagePeriodStorage
+  storage?: UsagePeriodStorage
 ): void => {
   try {
-    storage.setItem(USAGE_PERIOD_STORAGE_KEY, period);
+    (storage ?? window.localStorage).setItem(USAGE_PERIOD_STORAGE_KEY, period);
   } catch {
     // The current in-memory selection remains usable when persistence is unavailable.
   }

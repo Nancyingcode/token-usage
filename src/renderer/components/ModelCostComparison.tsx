@@ -6,8 +6,9 @@ import { PricingQualityNotice } from './PricingQualityNotice';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ModelCostRow, ModelSubstitutionScenario } from '../../shared/costOptimizationTypes';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
-import { formatCompactNumber, formatPercent, formatUsd } from '../utils/formatters';
+import { formatTokenCount, formatPercent, formatUsd } from '../utils/formatters';
 
 interface ModelCostComparisonProps {
   rows: ModelCostRow[];
@@ -19,6 +20,7 @@ const PERCENT_BASE = 100;
 const ModelCostComparison: React.FC<ModelCostComparisonProps> = ({ rows, scenarios }) => {
   const { t, i18n } = useTranslation('costOptimization');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
 
   return (
     <div className="cost-detail-stack">
@@ -55,12 +57,12 @@ const ModelCostComparison: React.FC<ModelCostComparisonProps> = ({ rows, scenari
                       ) : null}
                     </td>
                     <td>
-                      <strong>{formatCompactNumber(row.totalTokens, locale)}</strong>
+                      <strong>{formatTokenCount(row.totalTokens, locale, unit)}</strong>
                       <small>
                         {t('comparison.tokenComposition', {
-                          input: formatCompactNumber(row.inputTokens, locale),
-                          cached: formatCompactNumber(row.cachedInputTokens, locale),
-                          output: formatCompactNumber(row.outputTokens, locale),
+                          input: formatTokenCount(row.inputTokens, locale, unit),
+                          cached: formatTokenCount(row.cachedInputTokens, locale, unit),
+                          output: formatTokenCount(row.outputTokens, locale, unit),
                         })}
                       </small>
                     </td>

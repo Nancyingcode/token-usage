@@ -20,6 +20,7 @@ import { ICON_SIZE_SMALL } from '../constants/ui';
 import type { BudgetActions } from '../hooks/useBudgetSnapshot';
 import { useExitTransition } from '../hooks/useExitTransition';
 import { useOverlayFocus } from '../hooks/useOverlayFocus';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
 import { buildPricingModelOptions, type PricingModelOption } from '../utils/pricingModelOptions';
 import {
@@ -28,7 +29,7 @@ import {
   toPricingOverride,
   type PricingFormState,
 } from '../utils/pricingForm';
-import { formatNumber, formatShortDateTime, formatUsd } from '../utils/formatters';
+import { formatTokenCount, formatShortDateTime, formatUsd } from '../utils/formatters';
 import { translateValidationIssue } from '../utils/validationIssues';
 import { PricingRuleDetails } from './PricingRuleDetails';
 import PricingModelCombobox from './PricingModelCombobox';
@@ -420,6 +421,7 @@ const ModelPricingView: React.FC<ModelPricingViewProps> = ({
   const { t, i18n } = useTranslation('budgets');
   const { t: tCommon } = useTranslation('common');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const [editorModel, setEditorModel] = useState<PricingEditorModel | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [unknownEditorOpen, setUnknownEditorOpen] = useState(false);
@@ -566,7 +568,7 @@ const ModelPricingView: React.FC<ModelPricingViewProps> = ({
                 <span>
                   {t('pricing.unpricedTokens', {
                     model: displayModelId || tCommon('value.unknownModel'),
-                    tokens: formatNumber(model.totalTokens, locale),
+                    tokens: formatTokenCount(model.totalTokens, locale, unit),
                   })}
                 </span>
                 {canAddPrice ? (

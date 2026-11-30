@@ -150,6 +150,40 @@ const totalTokens = () =>
     .parentElement?.querySelector('strong')?.textContent;
 
 describe('overview startup in StrictMode', () => {
+  it('can switch units for the current window when accessing storage is denied', async () => {
+    const storage = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Storage access denied', 'SecurityError');
+    });
+    try {
+      mountApp(makeResult([makeSession('large', 26, 1_234_567)]));
+      await screen.findByRole('heading', { name: 'Overview' });
+      expect(totalTokens()).toBe('1,234,567');
+      fireEvent.click(screen.getByRole('combobox', { name: /Token unit/i }));
+      fireEvent.click(screen.getByRole('option', { name: /international/i }));
+      expect(totalTokens()).toBe('1.23M');
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it('restores the display unit across app mounts and switches without rescanning', async () => {
+    const result = makeResult([makeSession('large', 26, 1_234_567)]);
+    const { container, getInitialUsage, scan, unmount, renderApp } = mountApp(result);
+    await screen.findByRole('heading', { name: 'Overview' });
+    const chart = container.querySelector('.chart-panel');
+    expect(totalTokens()).toBe('1,234,567');
+    fireEvent.click(screen.getByRole('combobox', { name: /Token unit/i }));
+    fireEvent.click(screen.getByRole('option', { name: /international/i }));
+    expect(totalTokens()).toBe('1.23M');
+    expect(container.querySelector('.chart-panel')).toBe(chart);
+    expect(getInitialUsage).toHaveBeenCalledOnce();
+    expect(scan).not.toHaveBeenCalled();
+    unmount();
+    renderApp();
+    await screen.findByRole('heading', { name: 'Overview' });
+    expect(totalTokens()).toBe('1.23M');
+  });
+
   it('requests usage once per mount and permits manual refresh after an initial error', async () => {
     const initialRequest = vi
       .fn<() => Promise<UsageScanResult>>()

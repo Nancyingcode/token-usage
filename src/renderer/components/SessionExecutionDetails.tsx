@@ -8,7 +8,13 @@ import { useTranslation } from 'react-i18next';
 import type { SupportedLocale } from '../../shared/i18n/locale';
 import type { ThreadSpeedChange, ThreadSpeedCounts, UsageSession } from '../../shared/usageTypes';
 import { ICON_SIZE_MEDIUM, ICON_SIZE_SMALL } from '../constants/ui';
-import { formatNumber, formatPercent, formatShortDateTime } from '../utils/formatters';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
+import {
+  formatNumber,
+  formatPercent,
+  formatShortDateTime,
+  formatTokenCount,
+} from '../utils/formatters';
 import { UsageRowDetailFields, type UsageRowDetailField } from './UsageRowDetails';
 
 interface SessionExecutionDetailsProps extends Pick<
@@ -76,6 +82,7 @@ const FastShares = ({
   totalTokens,
   locale,
 }: Pick<SessionExecutionDetailsProps, 'speedUsage' | 'totalTokens' | 'locale'>) => {
+  const { unit } = useTokenDisplay();
   const { t } = useTranslation('analytics', { keyPrefix: 'sessions.execution' });
   const tokens = speedUsage?.tokens;
   const turns = speedUsage?.turns;
@@ -86,7 +93,8 @@ const FastShares = ({
   const describeShare = (
     key: 'fastTokenShareValue' | 'fastTurnShareValue',
     counts: ThreadSpeedCounts | undefined,
-    total: number
+    total: number,
+    formatCount: (value: number) => string
   ) => {
     if (!counts || total <= counts.unknown) {
       return null;
@@ -97,13 +105,17 @@ const FastShares = ({
       percent: formatPercent(ratio * PERCENT_SCALE, locale, SHARE_FRACTION_DIGITS),
       fraction: t(key, {
         count: total,
-        value: formatNumber(counts.fast, locale),
-        total: formatNumber(total, locale),
+        value: formatCount(counts.fast),
+        total: formatCount(total),
       }),
     };
   };
-  const tokenShare = describeShare('fastTokenShareValue', tokens, totalTokens);
-  const turnShare = describeShare('fastTurnShareValue', turns, totalTurns);
+  const tokenShare = describeShare('fastTokenShareValue', tokens, totalTokens, (value) =>
+    formatTokenCount(value, locale, unit)
+  );
+  const turnShare = describeShare('fastTurnShareValue', turns, totalTurns, (value) =>
+    formatNumber(value, locale)
+  );
   const unavailable = t('shareUnavailable');
 
   return (
@@ -134,7 +146,7 @@ const FastShares = ({
             <small className="session-fast-unknown">
               {t('unknownSpeedTokens', {
                 count: unknownTokens,
-                value: formatNumber(unknownTokens, locale),
+                value: formatTokenCount(unknownTokens, locale, unit),
               })}
             </small>
           ) : null}
@@ -167,13 +179,14 @@ const SessionExecutionDetails = ({
   locale,
   fields,
 }: SessionExecutionDetailsProps) => {
+  const { unit } = useTokenDisplay();
   const effortHeadingId = useId();
   const { t: tAnalytics } = useTranslation('analytics');
   const { t } = useTranslation('analytics', { keyPrefix: 'sessions.execution' });
   const { t: tCommon } = useTranslation('common');
   const missing = t('notRecorded');
   const tokenCount = (count: number | null) =>
-    count === null ? missing : formatNumber(count, locale);
+    count === null ? missing : formatTokenCount(count, locale, unit);
   const speedLabel = (tier: string | null | undefined) => {
     if (tier === 'default') return t('standard');
     if (tier === 'priority' || tier === 'fast') return t('fast');

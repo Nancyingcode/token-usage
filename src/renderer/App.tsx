@@ -21,6 +21,7 @@ import { LAZY_APP_CONTENT_VIEWS } from './components/lazyAppContentViews';
 import type { BudgetTab } from './components/BudgetsView';
 import Sidebar, { type ViewKey } from './components/Sidebar';
 import TitleBar from './components/TitleBar';
+import { TokenDisplayProvider } from './components/TokenDisplayProvider';
 import { useBudgetSnapshot } from './hooks/useBudgetSnapshot';
 import { useCompressedData } from './hooks/useCompressedData';
 import { useCostOptimizationSnapshot } from './hooks/useCostOptimizationSnapshot';
@@ -133,7 +134,7 @@ export const reduceAppNavigationState = (
   }
 };
 
-const App: React.FC = () => {
+const AppShell: React.FC = () => {
   const [navigation, dispatchNavigation] = useReducer(
     reduceAppNavigationState,
     INITIAL_APP_NAVIGATION_STATE
@@ -145,9 +146,7 @@ const App: React.FC = () => {
     activeCostOptimizationTab,
     diagnosisId,
   } = navigation;
-  const [period, setPeriod] = useState<UsagePeriod>(() =>
-    loadUsagePeriodPreference(window.localStorage)
-  );
+  const [period, setPeriod] = useState<UsagePeriod>(loadUsagePeriodPreference);
   const [overviewDateRange, setOverviewDateRange] = useState<UsageDateRange>();
   const [result, setResult] = useState<UsageScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -215,7 +214,7 @@ const App: React.FC = () => {
         setOverviewDateRange(undefined);
       }
       setPeriod(nextPeriod);
-      saveUsagePeriodPreference(nextPeriod, window.localStorage);
+      saveUsagePeriodPreference(nextPeriod);
     },
     [isOverview]
   );
@@ -419,5 +418,11 @@ const App: React.FC = () => {
     </div>
   );
 };
+
+const App: React.FC = () => (
+  <TokenDisplayProvider>
+    <AppShell />
+  </TokenDisplayProvider>
+);
 
 export default App;

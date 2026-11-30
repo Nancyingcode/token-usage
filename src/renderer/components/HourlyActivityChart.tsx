@@ -6,8 +6,9 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HourlyActivity, HourlyActivityBucket } from '../utils/hourlyActivity';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
-import { formatCompactNumber, formatNumber, formatPercent } from '../utils/formatters';
+import { formatNumber, formatPercent, formatTokenCount } from '../utils/formatters';
 
 interface HourlyActivityChartProps {
   activity: HourlyActivity;
@@ -30,6 +31,7 @@ const formatHourRange = (hour: number): string => `${formatHour(hour)}–${forma
 const HourlyActivityChart: React.FC<HourlyActivityChartProps> = ({ activity }) => {
   const { t, i18n } = useTranslation('analytics');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const descriptionId = useId();
   const [activeHour, setActiveHour] = useState<number | null>(null);
   const maxTokens = Math.max(0, ...activity.hours.map(({ totalTokens }) => totalTokens));
@@ -37,7 +39,7 @@ const HourlyActivityChart: React.FC<HourlyActivityChartProps> = ({ activity }) =
   const unallocatedMessage =
     activity.unallocatedTokens > 0
       ? t('performance.unallocatedActivity', {
-          tokens: formatNumber(activity.unallocatedTokens, locale),
+          tokens: formatTokenCount(activity.unallocatedTokens, locale, unit),
         })
       : null;
   const emptyMessage = unallocatedMessage ?? t('performance.noActivity');
@@ -72,7 +74,7 @@ const HourlyActivityChart: React.FC<HourlyActivityChartProps> = ({ activity }) =
           <div className="hourly-activity-summary-stats">
             <span>
               {t('performance.tokenCount', {
-                tokens: formatNumber(activity.peakHour.totalTokens, locale),
+                tokens: formatTokenCount(activity.peakHour.totalTokens, locale, unit),
               })}
             </span>
             <span>{formatPercent(activity.peakHour.shareOfTotal, locale)}</span>
@@ -162,7 +164,7 @@ const HourlyActivityChart: React.FC<HourlyActivityChartProps> = ({ activity }) =
               <strong>{formatHourRange(activeBucket.hour)}</strong>
               <span>
                 {t('performance.tokenCount', {
-                  tokens: formatCompactNumber(activeBucket.totalTokens, locale),
+                  tokens: formatNumber(activeBucket.totalTokens, locale),
                 })}
               </span>
               <span>{formatPercent(activeBucket.shareOfTotal, locale)}</span>

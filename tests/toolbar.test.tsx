@@ -94,6 +94,32 @@ describe('PeriodToggle', () => {
     expect(markup).not.toContain('<strong>Overview</strong>');
   });
 
+  it.each([
+    'overview',
+    'sessions',
+    'tools',
+    'performance',
+    'costOptimization',
+    'budgets',
+    'wrapped',
+  ] as const)('offers a token unit shortcut on usage pages when viewing %s', (activeView) => {
+    const markup = renderToStaticMarkup(
+      <I18nextProvider i18n={testI18n}>
+        <Toolbar
+          activeView={activeView}
+          loading={false}
+          onRefresh={vi.fn()}
+          period="month"
+          onPeriodChange={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+
+    expect(markup.includes('aria-label="Token units, Full numbers"')).toBe(
+      activeView !== 'wrapped'
+    );
+  });
+
   it('shows stale state text when a refresh fails after a successful scan', () => {
     const markup = renderToStaticMarkup(
       <I18nextProvider i18n={testI18n}>

@@ -25,6 +25,7 @@ import { getLocalDateKey } from '../../shared/usageMath';
 import { getCachePercentage } from '../../shared/usageMetrics';
 import type { UsageDateRange, UsageDay, UsagePeriod, UsageSummary } from '../../shared/usageTypes';
 import { resolveRendererLocale } from '../i18n';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { ICON_SIZE_SMALL } from '../constants/ui';
 import {
   ACTIVITY_WEEK_COUNT,
@@ -35,8 +36,8 @@ import {
 import type { OverviewDateFilter } from '../utils/appContentModel';
 import {
   createCalendarDateRangeFormatter,
-  formatCompactNumber,
   formatNumber,
+  formatTokenCount,
   formatUsd,
 } from '../utils/formatters';
 import { buildOverviewTrendBuckets, buildTrendTokenTicks } from '../utils/overviewTrend';
@@ -185,6 +186,7 @@ const shouldShowAssumedPricing = (
 ): boolean => assumedPricing && (isDateRange || !pricingIncomplete);
 
 const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) => {
+  const { unit } = useTokenDisplay();
   const { t: tBudgets } = useTranslation('budgets');
   const { t, i18n } = useTranslation('analytics');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
@@ -214,7 +216,12 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
   }
   const peakPoint =
     peakTokens > 0 ? points.find(({ day }) => day.totalTokens === peakTokens) : null;
-  const alignPeakRight = peakPoint?.placement === 'right';
+  const alignPeakRight = peakPoint && peakPoint.x > CHART_VIEWBOX_WIDTH / 2;
+  const tickLabels = ticks.map(({ value, y }) => ({
+    value,
+    y,
+    label: formatTokenCount(value, locale, unit),
+  }));
   const showActiveAssumedPricing = activePoint
     ? shouldShowAssumedPricing(
         activePoint.assumedPricing,
@@ -234,6 +241,11 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
 
   return (
     <div className="trend-chart">
+      <div className="trend-axis-gutter" aria-hidden="true">
+        {tickLabels.map(({ value, label }) => (
+          <span key={value}>{label}</span>
+        ))}
+      </div>
       <div className="trend-chart-plot">
         <svg role="group" aria-label={t('overview.tokenTrendChart')}>
           {/* 数据点和日期跟随折线定位，同时保持固定的像素尺寸。 */}
@@ -270,7 +282,7 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
             ) : null}
           </svg>
           <g className="trend-y-axis" aria-hidden="true">
-            {ticks.map(({ value, y }) => (
+            {tickLabels.map(({ value, y, label }) => (
               <text
                 key={value}
                 x={toChartPercentage(CHART_LEFT, CHART_VIEWBOX_WIDTH)}
@@ -279,7 +291,7 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
                 textAnchor="end"
                 dominantBaseline="middle"
               >
-                {formatCompactNumber(value, locale)}
+                {label}
               </text>
             ))}
           </g>
@@ -348,7 +360,7 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
               textAnchor={alignPeakRight ? 'end' : 'start'}
               aria-hidden="true"
             >
-              {formatCompactNumber(peakTokens, locale)}
+              {formatTokenCount(peakTokens, locale, unit)}
             </text>
           ) : null}
           <g className="trend-x-axis">
@@ -414,6 +426,7 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
 };
 
 const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, sessionCount }) => {
+  const { unit } = useTokenDisplay();
   const { t, i18n } = useTranslation('analytics');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
   const [activeDate, setActiveDate] = useState<string | null>(null);
@@ -512,6 +525,7 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
         </div>
         <div className="activity-week-days">
           {weekDays.map((cell) => {
+            const summaryTokens = formatTokenCount(cell.tokens, locale, unit);
             const label = t('overview.activityDay', {
               date: cell.formattedDate,
               tokens: cell.formattedTokens,
@@ -527,7 +541,10 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
                 <span>{formatNumber(Number(cell.date.split('-')[2]), locale)}</span>
                 <i className={`activity-cell level-${cell.level}`} aria-hidden="true" />
                 <span className="activity-week-tip" aria-hidden="true">
-                  {label}
+                  {t('overview.activityDay', { date: cell.formattedDate, tokens: summaryTokens })}
+                  {summaryTokens !== cell.formattedTokens ? (
+                    <span>{t('overview.activityTokens', { tokens: cell.formattedTokens })}</span>
+                  ) : null}
                 </span>
               </span>
             );
@@ -645,6 +662,7 @@ const Overview: React.FC<OverviewProps> = ({
 }) => {
   const { t, i18n } = useTranslation('analytics');
   const { t: tCommon } = useTranslation('common');
+  const { unit } = useTokenDisplay();
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
   const dateRange = overviewDateFilter?.range ?? periodDateRange;
   const filterKey = getOverviewFilterKey(period, dateRange);
@@ -673,21 +691,23 @@ const Overview: React.FC<OverviewProps> = ({
     pricingDetails.push(
       t('overview.pricingIncomplete'),
       t('overview.unpricedTokens', {
-        tokens: formatCompactNumber(totalCost.unpricedTokens, locale),
+        tokens: formatTokenCount(totalCost.unpricedTokens, locale, unit),
       })
     );
   }
   if (showAssumedPricing) {
     pricingDetails.push(
       t('overview.assumedPricing'),
-      t('overview.assumedTokens', { tokens: formatCompactNumber(totalCost.assumedTokens, locale) })
+      t('overview.assumedTokens', {
+        tokens: formatTokenCount(totalCost.assumedTokens, locale, unit),
+      })
     );
   }
   const costDetail =
     pricingDetails.length > 0
       ? pricingDetails.join(' · ')
       : t('overview.tokensPriced', {
-          tokens: formatCompactNumber(summary.totals.totalTokens, locale),
+          tokens: formatTokenCount(summary.totals.totalTokens, locale, unit),
         });
   const cachePercentage = getCachePercentage(
     summary.totals.inputTokens,
@@ -735,16 +755,16 @@ const Overview: React.FC<OverviewProps> = ({
             />
             <MetricCard
               label={t('overview.totalTokens')}
-              value={formatNumber(summary.totals.totalTokens, locale)}
+              value={formatTokenCount(summary.totals.totalTokens, locale, unit)}
               detail={t('overview.fromCache', { percent: cachePercentage })}
               icon={LockKeyhole}
               emphasis="default"
             />
             <MetricCard
               label={t('overview.linesChanged')}
-              value={formatNumber(summary.totals.outputTokens, locale)}
+              value={formatTokenCount(summary.totals.outputTokens, locale, unit)}
               detail={t('overview.reasoning', {
-                tokens: formatCompactNumber(summary.totals.reasoningOutputTokens, locale),
+                tokens: formatTokenCount(summary.totals.reasoningOutputTokens, locale, unit),
               })}
               icon={FileCode2}
               emphasis="default"

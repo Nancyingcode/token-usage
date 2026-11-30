@@ -7,13 +7,14 @@ import { PricingQualityNotice } from './PricingQualityNotice';
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SupportedLocale } from '../../shared/i18n/locale';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
 import type {
   CostEfficiency,
   CostEfficiencyDay,
   CostEfficiencyBreakdownItem,
 } from '../utils/costEfficiency';
-import { formatNumber, formatPercent, formatUsd } from '../utils/formatters';
+import { formatNumber, formatTokenCount, formatPercent, formatUsd } from '../utils/formatters';
 
 interface CostEfficiencyCardProps {
   efficiency: CostEfficiency;
@@ -44,6 +45,7 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
   const { t: tBudgets } = useTranslation('budgets');
   const { t, i18n } = useTranslation('analytics');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const chartDescriptionId = useId();
   const [activeDate, setActiveDate] = useState<string | null>(null);
   const activeDay = efficiency.days.find(({ date }) => date === activeDate) ?? null;
@@ -180,7 +182,7 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
           <strong>{t('performance.pricingIncomplete')}</strong>
           <span>
             {t('performance.unpricedTokenDetail', {
-              tokens: formatNumber(efficiency.coverage.unpricedTokens, locale),
+              tokens: formatTokenCount(efficiency.coverage.unpricedTokens, locale, unit),
             })}
           </span>
           {efficiency.coverage.unpricedModelIds.length > 0 ? (
@@ -216,7 +218,7 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
             <li key={item.kind} className={item.kind}>
               <span>{item.label}</span>
               <strong>
-                {formatNumber(item.tokens, locale)} · {formatRate(item.percentage)}
+                {formatTokenCount(item.tokens, locale, unit)} · {formatRate(item.percentage)}
               </strong>
             </li>
           ))}

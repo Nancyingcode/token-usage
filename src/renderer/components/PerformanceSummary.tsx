@@ -8,11 +8,12 @@ import React from 'react';
 import { Clock3, Coins, Layers, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ICON_SIZE_MEDIUM } from '../constants/ui';
+import { useTokenDisplay } from '../hooks/useTokenDisplay';
 import { resolveRendererLocale } from '../i18n';
 import type { CacheEfficiency } from '../utils/cacheEfficiency';
 import type { CostEfficiency } from '../utils/costEfficiency';
 import { formatTurnErrorRate, type ErrorRateDetail } from '../utils/errorRateDetail';
-import { formatNumber, formatPercent, formatUsd } from '../utils/formatters';
+import { formatNumber, formatTokenCount, formatPercent, formatUsd } from '../utils/formatters';
 import type { HourlyActivity } from '../utils/hourlyActivity';
 import AnimatedValue from './AnimatedValue';
 
@@ -73,6 +74,7 @@ const PerformanceSummary: React.FC<PerformanceSummaryProps> = ({
   const { t: tBudgets } = useTranslation('budgets');
   const { t, i18n } = useTranslation('analytics');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const { unit } = useTokenDisplay();
   const cacheRate =
     cacheEfficiency.percentage === null
       ? EMPTY_METRIC
@@ -94,7 +96,7 @@ const PerformanceSummary: React.FC<PerformanceSummaryProps> = ({
     ? undefined
     : hourlyActivity.unallocatedTokens > 0
       ? t('performance.unallocatedActivity', {
-          tokens: formatNumber(hourlyActivity.unallocatedTokens, locale),
+          tokens: formatTokenCount(hourlyActivity.unallocatedTokens, locale, unit),
         })
       : t('performance.noActivity');
 

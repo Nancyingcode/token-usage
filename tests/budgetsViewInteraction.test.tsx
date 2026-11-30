@@ -5,6 +5,7 @@ import React from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it, vi } from 'vitest';
 import BudgetsView from '../src/renderer/components/BudgetsView';
+import { TokenDisplayProvider } from '../src/renderer/components/TokenDisplayProvider';
 import type { BudgetTab } from '../src/renderer/components/BudgetsView';
 import type { BudgetActions } from '../src/renderer/hooks/useBudgetSnapshot';
 import type { BudgetSnapshot } from '../src/shared/budgetTypes';
@@ -46,6 +47,37 @@ const SNAPSHOT: BudgetSnapshot = {
 };
 
 describe('BudgetsView model options', () => {
+  it('shows an exact overrun when a budget pair rounds to the same abbreviation', () => {
+    const statuses = FILTERABLE_SNAPSHOT.statuses.map((status, index) => ({
+      ...status,
+      token: {
+        used: index === 0 ? 1_000_001 : 750_000,
+        limit: 1_000_000,
+        percent: index === 0 ? 100.0001 : 75,
+        severity: index === 0 ? ('over' as const) : ('normal' as const),
+      },
+    }));
+    localStorage.setItem('codex-token-usage.token-display-unit', 'international');
+    try {
+      render(
+        <I18nextProvider i18n={createTestI18n('en')}>
+          <TokenDisplayProvider>
+            <BudgetsView
+              model={{ kind: 'ready', snapshot: { ...FILTERABLE_SNAPSHOT, statuses } }}
+              actions={ACTIONS}
+              activeTab="policies"
+              onActiveTabChange={vi.fn()}
+            />
+          </TokenDisplayProvider>
+        </I18nextProvider>
+      );
+      expect(screen.getByText('1,000,001 / 1,000,000')).toBeTruthy();
+      expect(screen.getByText('750K / 1M')).toBeTruthy();
+    } finally {
+      localStorage.removeItem('codex-token-usage.token-display-unit');
+    }
+  });
+
   it('shows alert thresholds and identifies each alert by its policy before dismissal', () => {
     const snapshot: BudgetSnapshot = {
       ...FILTERABLE_SNAPSHOT,
