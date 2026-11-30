@@ -158,8 +158,6 @@ const App: React.FC = () => {
   const compressedData = useCompressedData();
   const themeState = useTheme();
   const isOverview = activeView === 'overview';
-  const usesCanvasLayout = isOverview || activeView === 'sessions' || activeView === 'tools';
-  const mainPanelVariant = usesCanvasLayout ? ` main-panel--${activeView}` : '';
   const activeOverviewRange = isOverview ? overviewDateRange : undefined;
   const costOptimizationEnabled = needsCostOptimization(activeView);
   const costOptimizationState = useCostOptimizationSnapshot(period, costOptimizationEnabled);
@@ -369,7 +367,7 @@ const App: React.FC = () => {
           onApply: setOverviewDateRange,
         }}
       />
-      <main className={`main-panel${mainPanelVariant}`}>
+      <main className={`main-panel main-panel--${activeView}`}>
         <CompressedDataPanel
           status={compressedData.status}
           pending={compressedData.pending}

@@ -3838,6 +3838,10 @@ code {
 
 .main-panel--sessions,
 .main-panel--overview,
+.main-panel--performance,
+.main-panel--costOptimization,
+.main-panel--budgets,
+.main-panel--wrapped,
 .main-panel--tools {
   padding: var(--space-8);
   background: var(--color-canvas);
@@ -3850,6 +3854,7 @@ code {
 
 .sessions-page,
 .page-stack--overview,
+.aligned-workspace,
 .project-workspace {
   --font-size-usage-heading: 2.125rem;
   --font-size-usage-name: 0.9375rem;
@@ -3866,6 +3871,8 @@ code {
 
 .sessions-heading,
 .project-heading,
+.aligned-heading,
+.aligned-period,
 .sessions-period,
 .project-period,
 .session-filter-controls,
@@ -3882,6 +3889,7 @@ code {
 }
 
 .sessions-heading,
+.aligned-heading,
 .project-heading {
   min-height: 3rem;
   flex-wrap: wrap;
@@ -3891,6 +3899,7 @@ code {
 }
 
 .sessions-heading h1,
+.aligned-heading h1,
 .project-heading h1 {
   margin: 0;
   color: var(--color-text);
@@ -3906,9 +3915,21 @@ code {
 }
 
 .sessions-period,
+.aligned-period,
 .project-period {
   margin-inline-start: auto;
   gap: var(--space-2);
+}
+
+.aligned-workspace {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  container-type: inline-size;
+}
+
+.aligned-period {
+  white-space: nowrap;
 }
 
 .project-filter-chip {
@@ -4650,6 +4671,10 @@ code {
 @media (max-width: 1150px) {
   .main-panel--sessions,
   .main-panel--overview,
+  .main-panel--performance,
+  .main-panel--costOptimization,
+  .main-panel--budgets,
+  .main-panel--wrapped,
   .main-panel--tools {
     padding: 1.375rem;
   }
@@ -4704,6 +4729,12 @@ code {
     padding: 0 0 0 var(--space-4);
     border-block-start: 0;
     border-inline-start: 1px solid var(--session-fast-track);
+  }
+}
+
+@container (width < 58rem) {
+  .aligned-heading {
+    --font-size-usage-heading: 1.875rem;
   }
 }
 
