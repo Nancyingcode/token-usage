@@ -66,8 +66,17 @@ describe('SettingsView', () => {
     );
 
     expect(markup).toContain(heading);
-    expect(markup).toContain('class="page-header"');
-    expect(markup).toContain('class="page-stack"');
+    const document = new DOMParser().parseFromString(markup, 'text/html');
+    expect(document.querySelector('.aligned-heading > h1')?.textContent).toBe(
+      locale === 'en' ? 'Settings' : '设置'
+    );
+    expect(
+      [...document.querySelectorAll('.aligned-workspace h2')].map((item) => item.textContent)
+    ).toEqual(
+      locale === 'en'
+        ? ['Appearance', 'Session data directory', 'Version and updates', 'Scan warnings and notes']
+        : ['外观', '会话数据目录', '版本与更新', '扫描警告与说明']
+    );
     expect(markup).toContain(warning);
     expect(markup).toContain('broken.jsonl');
     expect(markup).toContain(locale === 'en' ? 'Save path' : '保存路径');
@@ -182,6 +191,99 @@ describe('SettingsView', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: /Deep Ocean/ }));
     await waitFor(() => expect(onThemeChange).toHaveBeenCalledWith('ocean-dark'));
+  });
+
+  it.each([
+    ['system', 'emerald-dark', 'Emerald Night', 'Follow system'],
+    ['sand-light', 'sand-light', 'Warm Sand', 'Warm Sand'],
+  ] as const)(
+    'identifies the resolved theme and selected preview for %s',
+    (preference, resolvedTheme, name, option) => {
+      render(
+        <I18nextProvider i18n={createTestI18n('en')}>
+          <SettingsView
+            {...THEME_PROPS}
+            themeSnapshot={{ preference, resolvedTheme }}
+            dataPathSettings={DATA_PATH_SETTINGS}
+            onSelectDataPath={vi.fn()}
+            onUpdateDataPath={vi.fn()}
+            onResetDataPath={vi.fn()}
+          />
+        </I18nextProvider>
+      );
+      expect(screen.getByText(`Current theme: ${name}`)).toBeTruthy();
+      expect(screen.getByRole('radio', { name: option, checked: true })).toBeTruthy();
+    }
+  );
+
+  it('announces a successful reset beside the directory controls', async () => {
+    const reset = vi.fn().mockResolvedValue(undefined);
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <SettingsView
+          {...THEME_PROPS}
+          dataPathSettings={DATA_PATH_SETTINGS}
+          onSelectDataPath={vi.fn()}
+          onUpdateDataPath={vi.fn()}
+          onResetDataPath={reset}
+        />
+      </I18nextProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Restore default' }));
+    expect((await screen.findByText('Data path saved.')).getAttribute('role')).toBe('status');
+    expect(reset).toHaveBeenCalledOnce();
+  });
+
+  it('keeps keyboard focus available while saving and ignores another theme choice', () => {
+    const onThemeChange = vi.fn();
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <SettingsView
+          {...THEME_PROPS}
+          themePending
+          onThemeChange={onThemeChange}
+          dataPathSettings={DATA_PATH_SETTINGS}
+          onSelectDataPath={vi.fn()}
+          onUpdateDataPath={vi.fn()}
+          onResetDataPath={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+    const current = screen.getByRole('radio', { name: 'Follow system' });
+    current.focus();
+    expect(document.activeElement).toBe(current);
+    expect(screen.getByRole('radiogroup', { name: 'Theme' }).getAttribute('aria-busy')).toBe(
+      'true'
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'Deep Ocean' }));
+    expect(onThemeChange).not.toHaveBeenCalled();
+    expect((current as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('keeps further parser warnings available after the compact list', async () => {
+    const warnings = Array.from({ length: 10 }, (_, index) => ({
+      ...RESULT.warnings[0],
+      sourceFile: `session-${index + 1}.jsonl`,
+    }));
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <SettingsView
+          {...THEME_PROPS}
+          result={{ ...RESULT, warnings }}
+          dataPathSettings={DATA_PATH_SETTINGS}
+          onSelectDataPath={vi.fn()}
+          onUpdateDataPath={vi.fn()}
+          onResetDataPath={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+    expect(screen.getByText('10 scan warnings')).toBeTruthy();
+    const summary = screen.getByText('2 more warnings');
+    const details = summary.closest('details');
+    expect(details?.open).toBe(false);
+    fireEvent.click(summary);
+    expect(details?.open).toBe(true);
+    await waitFor(() => expect(details?.textContent).toContain('session-10.jsonl'));
   });
 
   it('announces saved and failed theme changes without relying on color', () => {

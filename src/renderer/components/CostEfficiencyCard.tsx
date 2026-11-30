@@ -141,11 +141,9 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
       <div className="cost-efficiency-summary" data-testid="cost-summary">
         <div className="cost-efficiency-heading">
           <h3>{t('performance.costEfficiency')}</h3>
-          <span className="cost-efficiency-value-label">
-            {t(pricingIncomplete ? 'performance.pricedCost' : 'performance.estimatedCost')}
-          </span>
-          <strong className="cost-efficiency-value">
-            {formatUsd(efficiency.pricedCostUsd, locale)}
+          <span className="cost-efficiency-value-label">{t('performance.effectiveUnitCost')}</span>
+          <strong className="cost-efficiency-value" data-testid="cost-unit-value">
+            {formatUnitCost(efficiency.unitCostUsdPerMillion)}
           </strong>
           <p>{t('performance.costLocalEstimate')}</p>
           <PricingQualityNotice quality={efficiency.coverage} />
@@ -153,10 +151,12 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
 
         <dl className="cost-efficiency-stats">
           <div>
-            <dt>{t('performance.effectiveUnitCost')}</dt>
-            <dd data-testid="cost-unit-value">
-              {formatUnitCost(efficiency.unitCostUsdPerMillion)}
-            </dd>
+            <dt>{t('performance.pricingCoverage')}</dt>
+            <dd>{formatRate(efficiency.coverage.percentage)}</dd>
+          </div>
+          <div>
+            <dt>{t(pricingIncomplete ? 'performance.pricedCost' : 'performance.estimatedCost')}</dt>
+            <dd>{formatUsd(efficiency.pricedCostUsd, locale)}</dd>
           </div>
           <div>
             <dt>
@@ -171,10 +171,6 @@ const CostEfficiencyCard: React.FC<CostEfficiencyCardProps> = ({ efficiency }) =
                 ? '—'
                 : formatUsd(efficiency.averageSessionCostUsd, locale)}
             </dd>
-          </div>
-          <div>
-            <dt>{t('performance.pricingCoverage')}</dt>
-            <dd>{formatRate(efficiency.coverage.percentage)}</dd>
           </div>
         </dl>
       </div>

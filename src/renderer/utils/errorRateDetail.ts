@@ -2,8 +2,10 @@
  * @file 回合错误率视图模型
  * @description 从当前筛选后的会话构建不可变的回合终态、错误趋势、分类与最近错误数据。
  */
+import type { SupportedLocale } from '../../shared/i18n/locale';
 import { getLocalDateKey } from '../../shared/usageMath';
 import type { UsageSession, UsageSummary, UsageTurnOutcome } from '../../shared/usageTypes';
+import { formatPercent } from './formatters';
 
 export type ErrorCategory =
   | 'context-limit'
@@ -93,6 +95,9 @@ const toErrorRate = (failedCount: number, completedCount: number): number | null
   const assessedCount = failedCount + completedCount;
   return assessedCount > 0 ? (failedCount / assessedCount) * PERCENT_SCALE : null;
 };
+
+export const formatTurnErrorRate = (rate: number | null, locale: SupportedLocale): string =>
+  rate === null ? '—' : formatPercent(rate, locale, Number.isInteger(rate) ? 0 : 1);
 
 export const getErrorCategory = (code: string | undefined): ErrorCategory =>
   code ? (ERROR_CATEGORY_BY_CODE[code] ?? 'other') : 'other';
