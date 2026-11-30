@@ -14,6 +14,7 @@ export const PRICING_REFRESH_CHANNEL = 'pricing:refresh';
 export const PRICING_SET_AUTO_CHANNEL = 'pricing:set-auto';
 export const PRICING_UPDATED_CHANNEL = 'pricing:updated';
 export const USAGE_GET_INITIAL_CHANNEL = 'usage:get-initial';
+export const USAGE_START_UPDATES_CHANNEL = 'usage:start-updates';
 export const USAGE_UPDATED_CHANNEL = 'usage:updated';
 export const COMPRESSED_DATA_GET_STATUS_CHANNEL = 'compressed-data:get-status';
 export const COMPRESSED_DATA_REFRESH_CHANNEL = 'compressed-data:refresh';

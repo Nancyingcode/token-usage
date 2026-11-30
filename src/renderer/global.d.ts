@@ -70,6 +70,7 @@ interface CodexUsageApi {
   compressedData: CompressedDataApi;
   pricing: PricingSyncApi;
   getInitialUsage: () => Promise<UsageScanResult>;
+  startUsageUpdates: () => Promise<void>;
   scan: () => Promise<UsageScanResult>;
   onUsageUpdated: (listener: (result: UsageScanResult) => void) => () => void;
   dataPath: {

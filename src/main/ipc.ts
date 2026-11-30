@@ -45,6 +45,7 @@ import {
   USAGE_DATA_PATH_SELECT_CHANNEL,
   USAGE_DATA_PATH_UPDATE_CHANNEL,
   USAGE_SCAN_CHANNEL,
+  USAGE_START_UPDATES_CHANNEL,
   USAGE_UPDATED_CHANNEL,
 } from '../shared/ipcChannels';
 import type { UsageDataPathIpcResponse } from '../shared/usageDataPathTypes';
@@ -58,6 +59,7 @@ import { isAllowedExternalUrl } from './externalUrlPolicy';
 import type { LocaleService } from './localeService';
 import type { ThemeService } from './themeService';
 import type { UsageRuntime } from './usageRuntime';
+import type { UsageScanResult } from '../shared/usageTypes';
 import { UsageDataPathServiceError, type UsageDataPathService } from './usageDataPathService';
 
 export interface UsageIpcDependencies {
@@ -78,6 +80,7 @@ export interface UsageIpcDependencies {
 
 const HANDLED_CHANNELS = [
   USAGE_GET_INITIAL_CHANNEL,
+  USAGE_START_UPDATES_CHANNEL,
   USAGE_SCAN_CHANNEL,
   USAGE_DATA_PATH_GET_CHANNEL,
   USAGE_DATA_PATH_SELECT_CHANNEL,
@@ -174,6 +177,26 @@ const registerUsageIpc = ({
   getWindow,
 }: UsageIpcDependencies): (() => void) => {
   const registerHandler = createOperationHandler(operationGate);
+  // 每次页面激活都替换发送目标，旧读取完成时不能向重载后的文档补发快照。
+  let deliverUsage: ((result: UsageScanResult) => void) | undefined;
+  registerHandler(USAGE_START_UPDATES_CHANNEL, async (event) => {
+    const frame = event.senderFrame;
+    const window = getWindow();
+    if (!frame || !window || window.isDestroyed() || window.webContents.mainFrame !== frame) {
+      throw new Error('Usage updates require the current main frame.');
+    }
+    let lastDelivered: UsageScanResult | undefined;
+    const deliver = (result: UsageScanResult): void => {
+      if (window.isDestroyed() || frame.isDestroyed() || frame.detached) return;
+      if (getWindow()?.webContents.mainFrame !== frame || lastDelivered === result) return;
+      frame.send(USAGE_UPDATED_CHANNEL, result);
+      lastDelivered = result;
+    };
+    deliverUsage = deliver;
+    const initial = await applicationRuntime.getInitialUsage();
+    // 读取期间已发布的最新结果优先；初始读取和实时更新共享同一个完整载荷通道。
+    if (deliverUsage === deliver && !lastDelivered) deliver(initial);
+  });
   registerHandler(USAGE_GET_INITIAL_CHANNEL, () => applicationRuntime.getInitialUsage());
   registerHandler(USAGE_SCAN_CHANNEL, () => applicationRuntime.refresh());
   registerHandler(USAGE_DATA_PATH_GET_CHANNEL, () => usageDataPathService.getSettings());
@@ -245,9 +268,7 @@ const registerUsageIpc = ({
   const unsubscribeBudget = budgetRuntime.subscribe((snapshot) =>
     sendToRenderer(getWindow, BUDGET_UPDATED_CHANNEL, snapshot)
   );
-  const unsubscribeUsage = usageRuntime.subscribe((result) =>
-    sendToRenderer(getWindow, USAGE_UPDATED_CHANNEL, result)
-  );
+  const unsubscribeUsage = usageRuntime.subscribe((result) => deliverUsage?.(result));
   const unsubscribeNavigation = budgetRuntime.subscribeNavigation((policyId) =>
     sendToRenderer(getWindow, BUDGET_NAVIGATE_CHANNEL, policyId)
   );
@@ -262,6 +283,7 @@ const registerUsageIpc = ({
   );
 
   return () => {
+    deliverUsage = undefined;
     unsubscribeBudget();
     unsubscribeUsage();
     unsubscribeNavigation();

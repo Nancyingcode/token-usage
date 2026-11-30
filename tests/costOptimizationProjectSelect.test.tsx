@@ -13,7 +13,7 @@ import type {
   CostOptimizationSnapshot,
 } from '../src/shared/costOptimizationTypes';
 import { buildUsageSummary } from '../src/shared/usageMath';
-import type { UsageSession } from '../src/shared/usageTypes';
+import type { UsageScanResult, UsageSession } from '../src/shared/usageTypes';
 import { SNAPSHOT } from './helpers/costOptimizationFixtures';
 import { createTestI18n } from './helpers/renderWithI18n';
 
@@ -149,6 +149,7 @@ const mountAppWithProjects = () => {
   let push: ((snapshot: CostOptimizationSnapshot) => void) | undefined;
   const updateSettings = vi.fn(async () => ({ ...SNAPSHOT, query: { period: 'week' as const } }));
   const ignore = () => () => undefined;
+  let usageListener: ((result: UsageScanResult) => void) | undefined;
   const getSnapshot = vi.fn((query: CostOptimizationQuery) => {
     if (query.projectPath === undefined) {
       return Promise.resolve({ ...SNAPSHOT, query });
@@ -161,8 +162,13 @@ const mountAppWithProjects = () => {
   Object.defineProperty(window, 'codexUsage', {
     configurable: true,
     value: {
-      getInitialUsage: async () => usage,
-      onUsageUpdated: ignore,
+      startUsageUpdates: async () => usageListener?.(usage),
+      onUsageUpdated: (listener: (next: UsageScanResult) => void) => {
+        usageListener = listener;
+        return () => {
+          usageListener = undefined;
+        };
+      },
       window: { getState: async () => ({ isMaximized: false }), onStateChanged: ignore },
       compressedData: {
         getStatus: async () => ({

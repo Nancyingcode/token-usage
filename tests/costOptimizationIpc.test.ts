@@ -20,6 +20,8 @@ import {
   THEME_SET_CHANNEL,
   THEME_UPDATED_CHANNEL,
   USAGE_GET_INITIAL_CHANNEL,
+  USAGE_START_UPDATES_CHANNEL,
+  USAGE_UPDATED_CHANNEL,
   USAGE_DATA_PATH_GET_CHANNEL,
   USAGE_DATA_PATH_RESET_CHANNEL,
   USAGE_DATA_PATH_SELECT_CHANNEL,
@@ -211,6 +213,69 @@ describe('cost optimization IPC', () => {
     expect(harness.applicationRuntime.refresh).not.toHaveBeenCalled();
   });
 
+  it('replays a result published before registration once and then delivers live changes', async () => {
+    const harness = makeIpcHarness();
+    registerUsageIpc(harness.dependencies);
+    harness.emitUsage(SNAPSHOT_USAGE_RESULT);
+    expect(harness.send).not.toHaveBeenCalled();
+
+    await expect(harness.startUpdates()).resolves.toBeUndefined();
+    harness.emitUsage(SNAPSHOT_USAGE_RESULT);
+    const later = { ...SNAPSHOT_USAGE_RESULT, sessionsDir: 'D:/other' };
+    harness.emitUsage(later);
+    expect(harness.send.mock.calls).toEqual([
+      [USAGE_UPDATED_CHANNEL, SNAPSHOT_USAGE_RESULT],
+      [USAGE_UPDATED_CHANNEL, later],
+    ]);
+  });
+
+  it('delivers every new publication while the first read is pending and skips its stale reply', async () => {
+    const initial = deferred<typeof SNAPSHOT_USAGE_RESULT>();
+    const harness = makeIpcHarness();
+    harness.applicationRuntime.getInitialUsage.mockReturnValueOnce(initial.promise);
+    registerUsageIpc(harness.dependencies);
+    const ack = harness.startUpdates();
+    const first = { ...SNAPSHOT_USAGE_RESULT };
+    const second = { ...SNAPSHOT_USAGE_RESULT, sessionsDir: 'D:/other' };
+    harness.emitUsage(first);
+    harness.emitUsage(second);
+    initial.resolve(SNAPSHOT_USAGE_RESULT);
+    await expect(ack).resolves.toBeUndefined();
+    expect(harness.send.mock.calls).toEqual([
+      [USAGE_UPDATED_CHANNEL, first],
+      [USAGE_UPDATED_CHANNEL, second],
+    ]);
+  });
+
+  it('continues delivering updates after the initial read fails', async () => {
+    const harness = makeIpcHarness();
+    harness.applicationRuntime.getInitialUsage.mockRejectedValueOnce(new Error('initial failed'));
+    registerUsageIpc(harness.dependencies);
+    await expect(harness.startUpdates()).rejects.toThrow('initial failed');
+    harness.emitUsage(SNAPSHOT_USAGE_RESULT);
+    expect(harness.send.mock.calls).toEqual([[USAGE_UPDATED_CHANNEL, SNAPSHOT_USAGE_RESULT]]);
+  });
+
+  it('drops pending work from the previous document or a disposed registration', async () => {
+    const first = deferred<typeof SNAPSHOT_USAGE_RESULT>();
+    const harness = makeIpcHarness();
+    harness.applicationRuntime.getInitialUsage.mockReturnValueOnce(first.promise);
+    const dispose = registerUsageIpc(harness.dependencies);
+    const old = harness.startUpdates();
+    harness.reload();
+    harness.emitUsage(SNAPSHOT_USAGE_RESULT);
+    await harness.startUpdates();
+    first.resolve({ ...SNAPSHOT_USAGE_RESULT, sessionsDir: 'D:/old' });
+    await old;
+    const last = deferred<typeof SNAPSHOT_USAGE_RESULT>();
+    harness.applicationRuntime.getInitialUsage.mockReturnValueOnce(last.promise);
+    const pending = harness.startUpdates();
+    dispose();
+    last.resolve(SNAPSHOT_USAGE_RESULT);
+    await pending;
+    expect(harness.send.mock.calls).toEqual([[USAGE_UPDATED_CHANNEL, SNAPSHOT_USAGE_RESULT]]);
+  });
+
   it('routes theme reads and writes and publishes updated snapshots', async () => {
     const harness = makeIpcHarness();
     const unregister = registerUsageIpc(harness.dependencies);
@@ -259,6 +324,9 @@ interface IpcHarness {
     deleteUnknownModelPricing: ReturnType<typeof vi.fn>;
   };
   send: ReturnType<typeof vi.fn>;
+  startUpdates: () => Promise<unknown>;
+  reload: () => void;
+  emitUsage: Parameters<UsageRuntime['subscribe']>[0];
   emitSnapshot: Parameters<CostOptimizationRuntime['subscribe']>[0];
   usageDataPathService: UsageDataPathService;
   selectUsageDataDirectory: ReturnType<
@@ -285,6 +353,9 @@ const makeIpcHarness = (): IpcHarness => {
     }),
   };
   const send = vi.fn();
+  const createFrame = () => ({ send, isDestroyed: () => false, detached: false });
+  const webContents = { mainFrame: createFrame(), send };
+  let usageListener: Parameters<UsageRuntime['subscribe']>[0] | undefined;
   const budgetRuntime = {
     subscribe: () => () => undefined,
     subscribeNavigation: () => () => undefined,
@@ -326,7 +397,12 @@ const makeIpcHarness = (): IpcHarness => {
     applicationRuntime: applicationRuntime as unknown as ApplicationRuntime,
     budgetRuntime: budgetRuntime as unknown as BudgetRuntime,
     usageRuntime: {
-      subscribe: () => () => undefined,
+      subscribe: (listener: Parameters<UsageRuntime['subscribe']>[0]) => {
+        usageListener = listener;
+        return () => {
+          usageListener = undefined;
+        };
+      },
     } as unknown as UsageRuntime,
     costRuntime,
     localeService: {
@@ -338,7 +414,7 @@ const makeIpcHarness = (): IpcHarness => {
     getWindow: () =>
       ({
         isDestroyed: () => false,
-        webContents: { send },
+        webContents,
       }) as unknown as Electron.BrowserWindow,
   };
 
@@ -348,6 +424,15 @@ const makeIpcHarness = (): IpcHarness => {
     costRuntime,
     budgetRuntime,
     send,
+    startUpdates: () =>
+      invokeHandler(USAGE_START_UPDATES_CHANNEL, undefined, {
+        sender: webContents,
+        senderFrame: webContents.mainFrame,
+      }),
+    reload: () => {
+      webContents.mainFrame = createFrame();
+    },
+    emitUsage: (result) => usageListener?.(result),
     emitSnapshot: (snapshot) => snapshotListener?.(snapshot),
     usageDataPathService,
     selectUsageDataDirectory,
@@ -374,14 +459,14 @@ const SNAPSHOT_USAGE_RESULT = {
   warnings: [],
 };
 
-const invokeHandler = async (channel: string, input: unknown): Promise<unknown> => {
+const invokeHandler = async (channel: string, input: unknown, event = {}): Promise<unknown> => {
   const handler = electronMocks.handlers.get(channel);
 
   if (!handler) {
     throw new Error(`Missing IPC handler for ${channel}.`);
   }
 
-  return handler({}, input);
+  return handler(event, input);
 };
 
 const deferred = <Value>(): {
