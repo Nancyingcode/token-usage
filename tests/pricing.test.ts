@@ -97,6 +97,38 @@ describe('pricing', () => {
     expect(first.dailyCosts).not.toBe(second.dailyCosts);
   });
 
+  it('keeps local-day attribution for out-of-order, offset and malformed timestamps', () => {
+    const midnight = new Date(2026, 8, 10).getTime();
+    const before = new Date(midnight - 1).toISOString();
+    const after = new Date(midnight).toISOString();
+    const timestamps = [
+      after,
+      new Date(midnight + 1).toISOString(),
+      before,
+      after,
+      after.replace(/:\d{2}\.\d{3}Z$/, ':99.999Z'),
+      after.replace('Z', '+08:45'),
+      after.replace('.000Z', 'Z'),
+      '2026-02-30T12:00:00.000Z',
+    ];
+    const sessions = [
+      makeSession(
+        timestamps.map((timestamp, index) => ({
+          ...requestUsage(1000 + index),
+          occurredAt: timestamp,
+        }))
+      ),
+    ];
+    const { dailyCosts, totalCost } = buildOverviewCostEstimates(sessions, [astraPricing]);
+    expect([...dailyCosts].sort(([a], [b]) => a.localeCompare(b))).toEqual(
+      buildDailyCostEstimates(sessions, [astraPricing]).map(({ date, ...estimate }) => [
+        date,
+        estimate,
+      ])
+    );
+    expect(totalCost).toEqual(calculateEstimatedCost(sessions[0].usageSlices, [astraPricing]));
+  });
+
   it('builds the model index once for all daily estimates', () => {
     const aliases = vi.fn(() => TEST_PRICING.aliases);
     const pricing = {
@@ -159,12 +191,15 @@ describe('pricing', () => {
   });
 
   it('matches model aliases without changing their canonical price entry', () => {
-    const estimate = calculateEstimatedCost(
-      [makeSlice('2026-07-20T00:00:00.000Z', 'GPT-TEST-ALIAS', 100, 0, 0, 0, 100)],
-      [TEST_PRICING]
+    const slices = ['gpt-test-alias', ' GPT-TEST-ALIAS '].map((modelId) =>
+      makeSlice('2026-07-20T00:00:00.000Z', modelId, 100, 0, 0, 0, 100)
     );
+    const estimate = calculateEstimatedCost(slices, [TEST_PRICING]);
 
-    expect(estimate.pricedCostUsd).toBeCloseTo(0.0002, 8);
+    expect(estimate.pricedCostUsd).toBeCloseTo(0.0004, 8);
+    expect(buildOverviewCostEstimates([makeSession(slices)], [TEST_PRICING]).totalCost).toEqual(
+      estimate
+    );
     expect(TEST_PRICING.modelId).toBe('gpt-test');
   });
 

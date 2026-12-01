@@ -22,6 +22,7 @@ import type { PriceableUsage, ConditionalPricingFields } from './conditionalPric
 
 const UNKNOWN_MODEL_ID = 'Unknown model';
 const DATE_PART_LENGTH = 2;
+const UTC_MILLISECOND_HOUR = /^(\d{4}-\d{2}-\d{2}T\d{2}):[0-5]\d:[0-5]\d\.\d{3}Z$/u;
 
 export interface PricingContext {
   pricingById: Map<string, ModelPricingEntry>;
@@ -200,15 +201,18 @@ const createCostAccumulator = () => {
     unpricedModelIds: [],
   };
 
-  const add = (slice: UsageSlice, pricingResult: UsagePricingResult): void => {
-    if (pricingResult.kind === 'unpriced') {
+  const add = (
+    slice: UsageSlice,
+    pricingResult: UsagePricingResult | ConditionalCostResult
+  ): void => {
+    if ('kind' in pricingResult && pricingResult.kind === 'unpriced') {
       estimate.unpricedTokens += slice.totalTokens;
       appendUniqueModelId(estimate.unpricedModelIds, slice.modelId);
       return;
     }
 
     estimate.pricedCostUsd += pricingResult.costUsd;
-    if (pricingResult.kind === 'assumed') {
+    if ('kind' in pricingResult && pricingResult.kind === 'assumed') {
       estimate.assumedCostUsd += pricingResult.costUsd;
       estimate.assumedTokens += slice.totalTokens;
       return;
@@ -276,9 +280,7 @@ export const getSummaryCostEstimate = (
     unknownModelPricing
   );
 
-const toLocalDateKey = (timestamp: string): string | undefined => {
-  const date = new Date(timestamp);
-
+const toLocalDateKey = (date: Date): string | undefined => {
   if (Number.isNaN(date.getTime())) {
     return undefined;
   }
@@ -287,6 +289,29 @@ const toLocalDateKey = (timestamp: string): string | undefined => {
   const day = String(date.getDate()).padStart(DATE_PART_LENGTH, '0');
 
   return `${date.getFullYear()}-${month}-${day}`;
+};
+
+const createOverviewDateLookup = () => {
+  let previousUtcHour: string | undefined;
+  let previousLocalDate: string | undefined;
+  return (timestamp: string): string | undefined => {
+    const utcHour = UTC_MILLISECOND_HOUR.exec(timestamp)?.[1];
+    if (utcHour && utcHour === previousUtcHour && previousLocalDate) return previousLocalDate;
+
+    const date = new Date(timestamp);
+    const localDate = toLocalDateKey(date);
+    if (utcHour && utcHour !== previousUtcHour && localDate && timestamp === date.toISOString()) {
+      const start = new Date(`${utcHour}:00:00.000Z`);
+      const end = new Date(`${utcHour}:59:59.999Z`);
+      previousUtcHour = utcHour;
+      // 切片常连续落在同一 UTC 小时。遇到本地跨日或时区偏移变化时，仍逐条取本地日期。
+      previousLocalDate =
+        start.getDate() === end.getDate() && start.getTimezoneOffset() === end.getTimezoneOffset()
+          ? localDate
+          : undefined;
+    }
+    return localDate;
+  };
 };
 
 export const buildDailyCostEstimates = (
@@ -299,7 +324,7 @@ export const buildDailyCostEstimates = (
   const context = createPricingContext(pricingEntries, unknownModelPricing);
 
   sessions.flatMap(getSessionUsageSlices).forEach((slice) => {
-    const date = toLocalDateKey(slice.occurredAt);
+    const date = toLocalDateKey(new Date(slice.occurredAt));
 
     if (!date) {
       return;
@@ -327,15 +352,20 @@ export const buildOverviewCostEstimates = (
   const context = createPricingContext(pricingEntries, unknownModelPricing);
   const total = createCostAccumulator();
   const days = new Map<string, ReturnType<typeof createCostAccumulator>>();
+  const getSliceDate = createOverviewDateLookup();
 
   // 每条用量只执行一次条件计价，分别按原始顺序累加，保持总计和每日金额的浮点求和顺序。
   for (const session of sessions) {
     // 自定义日期按会话开始日筛选，跨午夜片段的费用也随整场会话归入同一日期段。
     const sessionCostDate = getSessionCostDate?.(session);
     for (const slice of getSessionUsageSlices(session)) {
-      const result = priceTokenUsage(slice, slice.modelId, context);
+      // 原始模型名命中本次价格索引时直接累计条件计价结果；其他拼写和缺失模型沿用完整匹配规则。
+      const pricing = slice.modelId && context.pricingById.get(slice.modelId);
+      const result = pricing
+        ? evaluateConditionalUsage(slice, pricing)
+        : priceTokenUsage(slice, slice.modelId, context);
       total.add(slice, result);
-      const date = getSessionCostDate ? sessionCostDate : toLocalDateKey(slice.occurredAt);
+      const date = getSessionCostDate ? sessionCostDate : getSliceDate(slice.occurredAt);
       // 无效日期仍计入总费用，但不能归属到任何自然日。
       if (date) {
         let day = days.get(date);
