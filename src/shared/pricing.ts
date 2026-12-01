@@ -171,14 +171,14 @@ export const priceTokenUsage = (
     : { kind: 'unpriced', costUsd: 0 };
 };
 
-const appendUniqueModelId = (modelIds: string[], modelId: string | undefined): string[] => {
+const appendUniqueModelId = (modelIds: string[], modelId: string | undefined): void => {
   const displayModelId = modelId?.trim() || UNKNOWN_MODEL_ID;
   const normalizedModelId = normalizeModelId(displayModelId);
   const modelIsKnown = modelIds.some(
     (existingModelId) => normalizeModelId(existingModelId) === normalizedModelId
   );
 
-  return modelIsKnown ? modelIds : [...modelIds, displayModelId];
+  if (!modelIsKnown) modelIds.push(displayModelId);
 };
 
 export const calculateEstimatedCost = (
@@ -190,66 +190,60 @@ export const calculateEstimatedCost = (
   return calculateEstimatedCostWithContext(slices, context);
 };
 
+// 总计和每个日期独占本次调用创建的累计值，逐条更新可避免为每条用量复制对象与问题列表。
+const createCostAccumulator = () => {
+  const estimate: CostEstimate = {
+    pricedCostUsd: 0,
+    assumedCostUsd: 0,
+    assumedTokens: 0,
+    unpricedTokens: 0,
+    unpricedModelIds: [],
+  };
+
+  const add = (slice: UsageSlice, pricingResult: UsagePricingResult): void => {
+    if (pricingResult.kind === 'unpriced') {
+      estimate.unpricedTokens += slice.totalTokens;
+      appendUniqueModelId(estimate.unpricedModelIds, slice.modelId);
+      return;
+    }
+
+    estimate.pricedCostUsd += pricingResult.costUsd;
+    if (pricingResult.kind === 'assumed') {
+      estimate.assumedCostUsd += pricingResult.costUsd;
+      estimate.assumedTokens += slice.totalTokens;
+      return;
+    }
+
+    if (pricingResult.unpricedTokens > 0) {
+      estimate.unpricedTokens += pricingResult.unpricedTokens;
+      appendUniqueModelId(estimate.unpricedModelIds, slice.modelId);
+    }
+    if (pricingResult.conditionAssumedTokens > 0) {
+      estimate.conditionAssumedTokens =
+        (estimate.conditionAssumedTokens ?? 0) + pricingResult.conditionAssumedTokens;
+      estimate.conditionAssumedCostUsd =
+        (estimate.conditionAssumedCostUsd ?? 0) + pricingResult.conditionAssumedCostUsd;
+    }
+    if (pricingResult.issues.length > 0) {
+      const issues = (estimate.pricingIssues ??= []);
+      for (const issue of pricingResult.issues) {
+        if (!issues.includes(issue)) issues.push(issue);
+      }
+    }
+  };
+
+  return { estimate, add };
+};
+
 const calculateEstimatedCostWithContext = (
   slices: UsageSlice[],
   context: PricingContext
 ): CostEstimate => {
-  return slices.reduce<CostEstimate>(
-    (estimate, slice) =>
-      appendCostEstimate(estimate, slice, priceTokenUsage(slice, slice.modelId, context)),
-    createEmptyCostEstimate()
-  );
-};
-
-const createEmptyCostEstimate = (): CostEstimate => ({
-  pricedCostUsd: 0,
-  assumedCostUsd: 0,
-  assumedTokens: 0,
-  unpricedTokens: 0,
-  unpricedModelIds: [],
-});
-
-const appendCostEstimate = (
-  estimate: CostEstimate,
-  slice: UsageSlice,
-  pricingResult: UsagePricingResult
-): CostEstimate => {
-  if (pricingResult.kind === 'unpriced') {
-    return {
-      ...estimate,
-      unpricedTokens: estimate.unpricedTokens + slice.totalTokens,
-      unpricedModelIds: appendUniqueModelId(estimate.unpricedModelIds, slice.modelId),
-    };
+  const total = createCostAccumulator();
+  for (const slice of slices) {
+    total.add(slice, priceTokenUsage(slice, slice.modelId, context));
   }
-
-  const hasModelPricing = pricingResult.kind !== 'assumed';
-  const unpricedTokens = hasModelPricing ? pricingResult.unpricedTokens : 0;
-  return {
-    ...estimate,
-    pricedCostUsd: estimate.pricedCostUsd + pricingResult.costUsd,
-    ...(hasModelPricing && pricingResult.conditionAssumedTokens > 0
-      ? {
-          conditionAssumedTokens:
-            (estimate.conditionAssumedTokens ?? 0) + (pricingResult.conditionAssumedTokens ?? 0),
-          conditionAssumedCostUsd:
-            (estimate.conditionAssumedCostUsd ?? 0) + (pricingResult.conditionAssumedCostUsd ?? 0),
-        }
-      : {}),
-    ...(hasModelPricing && pricingResult.issues.length > 0
-      ? {
-          pricingIssues: [...new Set([...(estimate.pricingIssues ?? []), ...pricingResult.issues])],
-        }
-      : {}),
-    unpricedTokens: estimate.unpricedTokens + unpricedTokens,
-    unpricedModelIds:
-      unpricedTokens > 0
-        ? appendUniqueModelId(estimate.unpricedModelIds, slice.modelId)
-        : estimate.unpricedModelIds,
-    assumedCostUsd:
-      estimate.assumedCostUsd + (pricingResult.kind === 'assumed' ? pricingResult.costUsd : 0),
-    assumedTokens:
-      estimate.assumedTokens + (pricingResult.kind === 'assumed' ? slice.totalTokens : 0),
-  };
+  return total.estimate;
 };
 
 export const getSessionUsageSlices = (session: UsageSession): UsageSlice[] => {
@@ -331,8 +325,8 @@ export const buildOverviewCostEstimates = (
   getSessionCostDate?: (session: UsageSession) => string | undefined
 ): { totalCost: CostEstimate; dailyCosts: Map<string, CostEstimate> } => {
   const context = createPricingContext(pricingEntries, unknownModelPricing);
-  let totalCost = createEmptyCostEstimate();
-  const dailyCosts = new Map<string, CostEstimate>();
+  const total = createCostAccumulator();
+  const days = new Map<string, ReturnType<typeof createCostAccumulator>>();
 
   // 每条用量只执行一次条件计价，分别按原始顺序累加，保持总计和每日金额的浮点求和顺序。
   for (const session of sessions) {
@@ -340,17 +334,22 @@ export const buildOverviewCostEstimates = (
     const sessionCostDate = getSessionCostDate?.(session);
     for (const slice of getSessionUsageSlices(session)) {
       const result = priceTokenUsage(slice, slice.modelId, context);
-      totalCost = appendCostEstimate(totalCost, slice, result);
+      total.add(slice, result);
       const date = getSessionCostDate ? sessionCostDate : toLocalDateKey(slice.occurredAt);
       // 无效日期仍计入总费用，但不能归属到任何自然日。
       if (date) {
-        dailyCosts.set(
-          date,
-          appendCostEstimate(dailyCosts.get(date) ?? createEmptyCostEstimate(), slice, result)
-        );
+        let day = days.get(date);
+        if (!day) {
+          day = createCostAccumulator();
+          days.set(date, day);
+        }
+        day.add(slice, result);
       }
     }
   }
 
-  return { totalCost, dailyCosts };
+  return {
+    totalCost: total.estimate,
+    dailyCosts: new Map([...days].map(([date, day]) => [date, day.estimate])),
+  };
 };
