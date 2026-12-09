@@ -101,6 +101,26 @@ const renderAppContent = (model: AppContentModel): string =>
   );
 
 describe('AppContent', () => {
+  it('renders only the available account metrics when local scanning fails', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const markup = renderWithI18n(
+      <AppContent
+        activeView="overview"
+        period="today"
+        model={{ kind: 'error', message: 'Disk unavailable' }}
+        accountActivity={{ lifetimeTokens: 0, days: [{ date: today, tokens: 37 }] }}
+        onRefresh={vi.fn()}
+        onProjectSelect={vi.fn()}
+        selectedProjectPath={null}
+        onClearProjectFilter={vi.fn()}
+      />
+    );
+    expect(markup).toContain('Account total (all time)');
+    expect(markup).toContain('Account activity · 37 tokens');
+    expect(markup).toContain('Disk unavailable');
+    expect(markup).not.toContain('Token Usage Trend');
+  });
+
   it.each(STATE_CASES)('renders the $model.kind model', ({ model, expectedText }) => {
     const markup = renderWithI18n(
       <AppContent

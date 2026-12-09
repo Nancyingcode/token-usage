@@ -6,6 +6,7 @@ import React from 'react';
 import type { TFunction } from 'i18next';
 import { AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { AccountTokenActivity } from '../../shared/accountTokenActivityTypes';
 import type { SupportedLocale } from '../../shared/i18n/locale';
 import type { UsagePeriod } from '../../shared/usageTypes';
 import type { UsageDataPathSettings } from '../../shared/usageDataPathTypes';
@@ -43,6 +44,7 @@ interface AppContentProps {
   activeView: ViewKey;
   period: UsagePeriod;
   model: AppContentModel;
+  accountActivity?: AccountTokenActivity | null;
   onRefresh: () => void;
   onProjectSelect: (projectPath: string) => void;
   selectedProjectPath: string | null;
@@ -140,6 +142,7 @@ const AppContent: React.FC<AppContentProps> = ({
   activeView,
   period,
   model,
+  accountActivity,
   onRefresh,
   onProjectSelect,
   selectedProjectPath,
@@ -272,23 +275,36 @@ const AppContent: React.FC<AppContentProps> = ({
   const pricing = budgetModel?.kind === 'ready' ? budgetModel.snapshot.pricing : [];
   const unknownModelPricing =
     budgetModel?.kind === 'ready' ? budgetModel.snapshot.unknownModelPricing : undefined;
+  const accountOnlyOverview =
+    activeView === 'overview' && model.kind !== 'ready' && accountActivity ? (
+      <Overview accountActivity={accountActivity} pricing={pricing} period={period} />
+    ) : null;
 
   switch (model.kind) {
     case 'error':
       return (
-        <section className="state-panel">
-          <AlertCircle size={ICON_SIZE_LARGE} />
-          <div>
-            <h2>{t('state.scanFailed')}</h2>
-            <p>{model.message}</p>
-          </div>
-        </section>
+        <>
+          {accountOnlyOverview}
+          <section className="state-panel">
+            <AlertCircle size={ICON_SIZE_LARGE} />
+            <div>
+              <h2>{t('state.scanFailed')}</h2>
+              <p>{model.message}</p>
+            </div>
+          </section>
+        </>
       );
     case 'loading':
-      return <LoadingSkeleton label={t('state.scanningTitle')} />;
+      return (
+        <>
+          {accountOnlyOverview}
+          <LoadingSkeleton label={t('state.scanningTitle')} />
+        </>
+      );
     case 'empty':
       return (
         <>
+          {accountOnlyOverview}
           {renderFreshnessBanner(model.freshness, model.result.scannedAt, onRefresh, t, locale)}
           <EmptyState sessionsDir={model.result.sessionsDir} warnings={model.result.warnings} />
         </>
@@ -296,6 +312,7 @@ const AppContent: React.FC<AppContentProps> = ({
     case 'period-empty':
       return (
         <>
+          {accountOnlyOverview}
           {renderFreshnessBanner(model.freshness, model.result.scannedAt, onRefresh, t, locale)}
           <PeriodEmptyState period={model.period} />
         </>
@@ -312,6 +329,7 @@ const AppContent: React.FC<AppContentProps> = ({
           {renderFreshnessBanner(model.freshness, model.result.scannedAt, onRefresh, t, locale)}
           {activeView === 'overview' ? (
             <Overview
+              accountActivity={accountActivity}
               summary={model.summary}
               pricing={pricing}
               unknownModelPricing={unknownModelPricing}
@@ -349,7 +367,7 @@ const AppContent: React.FC<AppContentProps> = ({
       );
     }
     case 'idle':
-      return null;
+      return accountOnlyOverview;
   }
 };
 

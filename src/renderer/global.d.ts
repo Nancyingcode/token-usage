@@ -23,6 +23,7 @@ import type { ThemePreference, ThemeSnapshot } from '../shared/theme';
 import type { PricingSyncApi } from '../shared/pricingCatalogTypes';
 import type { CompressedDataApi } from '../shared/compressedDataTypes';
 import type { AppUpdateApi } from '../shared/appUpdateTypes';
+import type { AccountTokenActivity } from '../shared/accountTokenActivityTypes';
 
 interface BudgetApi {
   getSnapshot: () => Promise<BudgetSnapshot>;
@@ -70,6 +71,7 @@ interface CodexUsageApi {
   compressedData: CompressedDataApi;
   pricing: PricingSyncApi;
   getInitialUsage: () => Promise<UsageScanResult>;
+  readAccountTokenActivity: () => Promise<AccountTokenActivity | null>;
   scan: () => Promise<UsageScanResult>;
   onUsageUpdated: (listener: (result: UsageScanResult) => void) => () => void;
   dataPath: {

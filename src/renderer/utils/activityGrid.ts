@@ -3,6 +3,7 @@
  * @description Builds complete natural weeks with selected-period, future-day, and intensity metadata.
  */
 import type { UsageDay, UsagePeriod } from '../../shared/usageTypes';
+import type { AccountTokenActivityDay } from '../../shared/accountTokenActivityTypes';
 
 export const ACTIVITY_WEEK_COUNT = 53;
 const DAYS_PER_WEEK = 7;
@@ -28,6 +29,8 @@ const PERIOD_DAY_COUNTS: Record<UsagePeriod, number> = {
 export interface ActivityCell {
   date: string;
   tokens: number;
+  localTokens?: number;
+  accountTokens?: number;
   level: ActivityLevel;
   inPeriod: boolean;
   isFuture: boolean;
@@ -56,7 +59,8 @@ const getLevel = (tokens: number, maxTokens: number): ActivityCell['level'] => {
 export const buildActivityCells = (
   days: UsageDay[],
   period: UsagePeriod,
-  anchorDate: string
+  anchorDate: string,
+  accountDays: readonly AccountTokenActivityDay[] = []
 ): ActivityCell[] => {
   const anchorTimestamp = parseUtcDate(anchorDate);
   const anchorWeekday = new Date(anchorTimestamp).getUTCDay();
@@ -66,6 +70,10 @@ export const buildActivityCells = (
   const periodStartTimestamp =
     anchorTimestamp - (PERIOD_DAY_COUNTS[period] - 1) * MILLISECONDS_PER_DAY;
   const tokensByDate = new Map(days.map((day) => [day.date, day.totalTokens]));
+  const accountTokensByDate = new Map(accountDays.map(({ date, tokens }) => [date, tokens]));
+  // 资料页可能已经包含本机用量。相同日期只选择一个值用于着色。
+  const getDisplayTokens = (date: string): number =>
+    tokensByDate.get(date) ?? accountTokensByDate.get(date) ?? 0;
   const dates = Array.from({ length: ACTIVITY_CELL_COUNT }, (_, index) =>
     formatUtcDate(firstTimestamp + index * MILLISECONDS_PER_DAY)
   );
@@ -76,18 +84,20 @@ export const buildActivityCells = (
         const timestamp = parseUtcDate(date);
         return timestamp >= periodStartTimestamp && timestamp <= anchorTimestamp;
       })
-      .map((date) => tokensByDate.get(date) ?? 0)
+      .map(getDisplayTokens)
   );
 
   return dates.map((date, index) => {
     const timestamp = parseUtcDate(date);
     const isFuture = timestamp > anchorTimestamp;
-    const tokens = isFuture ? 0 : (tokensByDate.get(date) ?? 0);
+    const tokens = isFuture ? 0 : getDisplayTokens(date);
     const inPeriod = timestamp >= periodStartTimestamp && !isFuture;
 
     return {
       date,
       tokens,
+      localTokens: inPeriod ? tokensByDate.get(date) : undefined,
+      accountTokens: inPeriod ? accountTokensByDate.get(date) : undefined,
       level: inPeriod ? getLevel(tokens, maxTokens) : 0,
       inPeriod,
       isFuture,

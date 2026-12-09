@@ -16,7 +16,7 @@ import Overview, {
 } from '../src/renderer/components/Overview';
 import type { CostEstimate, ModelPricingEntry } from '../src/shared/budgetTypes';
 import { buildUsageSummary } from '../src/shared/usageMath';
-import type { UsageDay, UsageSession } from '../src/shared/usageTypes';
+import type { UsageDay, UsageSession, UsageSummary } from '../src/shared/usageTypes';
 import { createTestI18n, renderWithI18n } from './helpers/renderWithI18n';
 
 describe('buildTrendPoints', () => {
@@ -39,7 +39,7 @@ describe('buildTrendPoints', () => {
   it('reuses overview costs until sessions or pricing inputs change', () => {
     const calculate = vi.spyOn(pricingCalculations, 'buildOverviewCostEstimates');
     const i18n = createTestI18n('en');
-    let props: React.ComponentProps<typeof Overview> = {
+    let props: React.ComponentProps<typeof Overview> & { summary: UsageSummary } = {
       summary: buildUsageSummary([PRICED_SESSION]),
       pricing: PRICING,
       period: 'month',
@@ -205,7 +205,9 @@ describe('buildTrendPoints', () => {
     expect(markup).not.toContain('>Input<');
     expect(markup).toContain('data-motion="overview-story"');
     expect(markup).toContain('pathLength="1"');
-    expect(markup).toContain('role="img" tabindex="0" aria-label="July 20, 2026, 220 tokens"');
+    expect(markup).toContain(
+      'role="img" tabindex="0" aria-label="July 20, 2026, Local usage · 220 tokens"'
+    );
     expect(markup).toContain('class="activity-cell outside-period" aria-hidden="true"');
     expect(markup).toContain('class="activity-months"');
     expect(markup).toContain('data-week-count="53"');
@@ -266,6 +268,42 @@ describe('buildTrendPoints', () => {
 
     fireEvent.blur(day);
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('uses account-only dates, distinguishes missing values and shows both sources on overlap', () => {
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <Overview
+          summary={buildUsageSummary([PRICED_SESSION])}
+          pricing={PRICING}
+          period="week"
+          scannedAt="2026-07-20T12:00:00.000Z"
+          accountActivity={{
+            lifetimeTokens: 500,
+            days: [
+              { date: '2026-07-20', tokens: 1000 },
+              { date: '2026-07-19', tokens: 0 },
+              { date: '2026-07-18', tokens: 55 },
+              { date: '2026-07-13', tokens: 777 },
+            ],
+          }}
+        />
+      </I18nextProvider>
+    );
+    expect(screen.getByText('Account total (all time) · 500 tokens')).toBeTruthy();
+    expect(screen.getByTestId('activity-day-2026-07-20').getAttribute('aria-label')).toContain(
+      'Local usage · 110 tokens, Account activity · 1,000 tokens'
+    );
+    expect(screen.getByTestId('activity-day-2026-07-18').getAttribute('aria-label')).toContain(
+      'Account activity · 55 tokens'
+    );
+    expect(screen.getByTestId('activity-day-2026-07-19').getAttribute('aria-label')).toContain(
+      'Account activity · 0 tokens'
+    );
+    expect(screen.getByTestId('activity-day-2026-07-17').getAttribute('aria-label')).toContain(
+      'No records'
+    );
+    expect(screen.queryByTestId('activity-day-2026-07-13')).toBeNull();
   });
 
   it('localizes the activity calendar labels and tooltip in Chinese', () => {

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompressedDataApi, CompressedDataStatus } from '../src/shared/compressedDataTypes';
 import type { AppUpdateApi, AppUpdateSnapshot } from '../src/shared/appUpdateTypes';
 import {
+  ACCOUNT_TOKEN_ACTIVITY_READ_CHANNEL,
   APP_UPDATE_CHECK_CHANNEL,
   APP_UPDATE_DOWNLOAD_CHANNEL,
   APP_UPDATE_GET_CHANNEL,
@@ -20,6 +21,7 @@ interface ExposedApi {
   appUpdate: AppUpdateApi;
   compressedData: CompressedDataApi;
   scan: () => Promise<unknown>;
+  readAccountTokenActivity: () => Promise<unknown>;
 }
 
 type IpcListener = (event: unknown, payload: CompressedDataStatus) => void;
@@ -83,6 +85,17 @@ describe('compressed data preload bridge', () => {
     await expect(api.compressedData.refresh()).resolves.toBe(status);
     expect(electronMocks.invoke).toHaveBeenLastCalledWith(COMPRESSED_DATA_REFRESH_CHANNEL);
     expect(electronMocks.invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads account activity only through a parameterless request', async () => {
+    const api = await loadPreload();
+    expect(electronMocks.invoke).not.toHaveBeenCalled();
+    const activity = { lifetimeTokens: 0, days: [] };
+    electronMocks.invoke.mockResolvedValue(activity);
+    await expect(api.readAccountTokenActivity()).resolves.toBe(activity);
+    expect(electronMocks.invoke).toHaveBeenCalledExactlyOnceWith(
+      ACCOUNT_TOKEN_ACTIVITY_READ_CHANNEL
+    );
   });
 
   it('only passes the status payload and removes the exact listener on unsubscribe', async () => {

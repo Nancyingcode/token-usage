@@ -3,6 +3,7 @@
  * @description 集中定义主进程、preload 与 Renderer 共用的稳定通道名称。
  */
 export const USAGE_SCAN_CHANNEL = 'usage:scan';
+export const ACCOUNT_TOKEN_ACTIVITY_READ_CHANNEL = 'account-token-activity:read';
 export const APP_UPDATE_GET_CHANNEL = 'app-update:get';
 export const APP_UPDATE_CHECK_CHANNEL = 'app-update:check';
 export const APP_UPDATE_DOWNLOAD_CHANNEL = 'app-update:download';

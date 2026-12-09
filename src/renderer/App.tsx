@@ -16,6 +16,7 @@ import { LAZY_APP_CONTENT_VIEWS } from './components/lazyAppContentViews';
 import type { BudgetTab } from './components/BudgetsView';
 import Sidebar, { type ViewKey } from './components/Sidebar';
 import TitleBar from './components/TitleBar';
+import { useAccountTokenActivity } from './hooks/useAccountTokenActivity';
 import { useBudgetSnapshot } from './hooks/useBudgetSnapshot';
 import { useCompressedData } from './hooks/useCompressedData';
 import { useCostOptimizationSnapshot } from './hooks/useCostOptimizationSnapshot';
@@ -152,6 +153,12 @@ const App: React.FC = () => {
   const budgetState = useBudgetSnapshot();
   const compressedData = useCompressedData();
   const themeState = useTheme();
+  const overviewActive = activeView === 'overview';
+  const {
+    activity: accountActivity,
+    refresh: refreshAccountActivity,
+    clear: clearAccountActivity,
+  } = useAccountTokenActivity(overviewActive);
   const costOptimizationEnabled = needsCostOptimization(activeView);
   const costOptimizationState = useCostOptimizationSnapshot(period, costOptimizationEnabled);
   const setCostOptimizationProjectPath = costOptimizationState.setProjectPath;
@@ -174,10 +181,13 @@ const App: React.FC = () => {
       setLoading(false);
     }
   }, []);
-  const refresh = useCallback(
-    async (): Promise<void> => loadUsage(window.codexUsage.scan),
-    [loadUsage]
-  );
+  const refresh = useCallback(async (): Promise<void> => {
+    if (overviewActive) {
+      clearAccountActivity();
+      void refreshAccountActivity();
+    }
+    await loadUsage(window.codexUsage.scan);
+  }, [overviewActive, clearAccountActivity, refreshAccountActivity, loadUsage]);
   const clearFocusedPolicy = useCallback(() => setFocusedPolicyId(null), []);
   const applyDataPathUpdate = useCallback((update: UsageDataPathUpdateResult): void => {
     setDataPathSettings(update.settings);
@@ -336,6 +346,7 @@ const App: React.FC = () => {
             activeView={activeView}
             period={period}
             model={contentModel}
+            accountActivity={accountActivity}
             onRefresh={refresh}
             budgetModel={budgetModel}
             budgetActions={budgetState.actions}
