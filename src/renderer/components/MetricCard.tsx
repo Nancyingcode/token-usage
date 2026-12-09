@@ -7,7 +7,7 @@ interface MetricCardProps {
   label: string;
   value: string;
   detail?: string;
-  extraDetail?: string;
+  extraDetails?: readonly string[];
   icon: LucideIcon;
   emphasis: 'featured' | 'default';
 }
@@ -16,7 +16,7 @@ const MetricCard: React.FC<MetricCardProps> = ({
   label,
   value,
   detail,
-  extraDetail,
+  extraDetails,
   icon: Icon,
   emphasis,
 }) => {
@@ -29,7 +29,9 @@ const MetricCard: React.FC<MetricCardProps> = ({
           <AnimatedValue value={value} animateOnMount={false} />
         </div>
         {detail ? <span>{detail}</span> : null}
-        {extraDetail ? <span>{extraDetail}</span> : null}
+        {extraDetails?.map((extraDetail) => (
+          <span key={extraDetail}>{extraDetail}</span>
+        ))}
       </div>
       <div className="metric-icon">
         <Icon size={ICON_SIZE_SMALL} />

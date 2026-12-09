@@ -810,7 +810,13 @@ const Overview: React.FC<OverviewProps> = ({
         : summary.byDay.slice(-TREND_HISTORY_DAYS),
     [trend, summary.byDay, accountDays]
   );
-  const hasAccountTrend = days.some((day) => day.accountFallbackTokens !== undefined);
+  const accountSupplementTokens = days.reduce<number | undefined>(
+    (total, { accountFallbackTokens }) => {
+      return accountFallbackTokens === undefined ? total : (total ?? 0) + accountFallbackTokens;
+    },
+    undefined
+  );
+  const hasAccountTrend = accountSupplementTokens !== undefined;
   const showTrend = hasLocalUsage || hasAccountTrend;
   const trendLegend = hasAccountTrend
     ? t(hasLocalUsage ? 'overview.trendLocalAccountTokens' : 'overview.trendAccountTokens')
@@ -859,6 +865,46 @@ const Overview: React.FC<OverviewProps> = ({
     summary.totals.inputTokens,
     summary.totals.cachedInputTokens
   );
+  const showPeriodTokens = hasLocalUsage || hasAccountTrend;
+  const showAccountCardContext = hasAccountTrend || accountTotalValue !== undefined;
+  const periodTokenValue = showPeriodTokens
+    ? formatTokenCount(summary.totals.totalTokens + (accountSupplementTokens ?? 0), locale, unit)
+    : accountTotalValue;
+  let tokenCardLabel: string = t('overview.accountTotal');
+  const tokenCardDetails: string[] = [];
+  if (hasAccountTrend) {
+    tokenCardLabel = t(hasLocalUsage ? 'overview.periodTokens' : 'overview.accountPeriodTokens');
+    if (hasLocalUsage) {
+      tokenCardDetails.push(
+        t('overview.periodTokenSources', {
+          local: formatTokenCount(summary.totals.totalTokens, locale, unit),
+          account: formatTokenCount(accountSupplementTokens, locale, unit),
+        })
+      );
+    }
+  } else if (hasLocalUsage) {
+    tokenCardLabel = showAccountCardContext ? localTokenLabel : totalTokenLabel;
+  }
+  if (showPeriodTokens && accountTotalValue !== undefined) {
+    tokenCardDetails.push(t('overview.accountTotalDetail', { tokens: accountTotalValue }));
+  }
+  const tokenCard =
+    periodTokenValue !== undefined ? (
+      <MetricCard
+        label={tokenCardLabel}
+        value={periodTokenValue}
+        detail={
+          hasLocalUsage
+            ? t(showAccountCardContext ? 'overview.localFromCache' : 'overview.fromCache', {
+                percent: cachePercentage,
+              })
+            : undefined
+        }
+        extraDetails={tokenCardDetails}
+        icon={LockKeyhole}
+        emphasis="default"
+      />
+    ) : null;
   const rangeLabel = dateRange ? formatRange(dateRange) : tCommon('toolbar.total');
   const daysPerPoint = trend?.daysPerPoint ?? 1;
   const granularity =
@@ -897,20 +943,11 @@ const Overview: React.FC<OverviewProps> = ({
                 icon={Coins}
                 emphasis="featured"
               />
+              {tokenCard}
               <MetricCard
-                label={accountTotal === null ? totalTokenLabel : localTokenLabel}
-                value={formatTokenCount(summary.totals.totalTokens, locale, unit)}
-                detail={t('overview.fromCache', { percent: cachePercentage })}
-                extraDetail={
-                  accountTotalValue !== undefined
-                    ? t('overview.accountTotalDetail', { tokens: accountTotalValue })
-                    : undefined
-                }
-                icon={LockKeyhole}
-                emphasis="default"
-              />
-              <MetricCard
-                label={t('overview.linesChanged')}
+                label={t(
+                  showAccountCardContext ? 'overview.localOutputTokens' : 'overview.linesChanged'
+                )}
                 value={formatTokenCount(summary.totals.outputTokens, locale, unit)}
                 detail={t('overview.reasoning', {
                   tokens: formatTokenCount(summary.totals.reasoningOutputTokens, locale, unit),
@@ -919,7 +956,7 @@ const Overview: React.FC<OverviewProps> = ({
                 emphasis="default"
               />
               <MetricCard
-                label={t('overview.sessions')}
+                label={t(showAccountCardContext ? 'overview.localSessions' : 'overview.sessions')}
                 value={formatNumber(summary.sessions.length, locale)}
                 detail={t('overview.projects', {
                   count: summary.byProject.length,
@@ -931,16 +968,9 @@ const Overview: React.FC<OverviewProps> = ({
 
             <PricingQualityNotice quality={totalCost} layout="banner" />
           </div>
-        ) : accountTotalValue !== undefined ? (
+        ) : tokenCard ? (
           <div className="overview-summary">
-            <OverviewMetricGrid key={locale}>
-              <MetricCard
-                label={t('overview.accountTotal')}
-                value={accountTotalValue}
-                icon={LockKeyhole}
-                emphasis="default"
-              />
-            </OverviewMetricGrid>
+            <OverviewMetricGrid key={locale}>{tokenCard}</OverviewMetricGrid>
           </div>
         ) : null}
         {showTrend ? (

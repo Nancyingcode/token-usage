@@ -728,6 +728,7 @@ describe('buildTrendPoints', () => {
     );
 
     expect(screen.getByText('Account total (all time) · 500 tokens')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Tokens (selected period)' }).textContent).toBe('165');
     expect(container.querySelector('.chart-legend')?.textContent).toContain(
       'Local tokens with account activity'
     );
@@ -774,6 +775,16 @@ describe('buildTrendPoints', () => {
       </I18nextProvider>
     );
 
+    const tokenCard = screen.getByRole('group', { name: 'Tokens (selected period)' });
+    expect(tokenCard.textContent).toBe('1,010');
+    expect(tokenCard.closest('article')?.textContent).toContain(
+      'Local 110 · Account supplement 900'
+    );
+    expect(tokenCard.closest('article')?.textContent).toContain('0% of local input from cache');
+    expect(screen.getByRole('group', { name: 'Local Cost Estimate' }).textContent).toBe('$0.0003');
+    expect(screen.getByRole('group', { name: 'Local output tokens' }).textContent).toBe('10');
+    expect(screen.getByRole('group', { name: 'Local sessions' }).textContent).toBe('1');
+
     const trend = within(screen.getByRole('group', { name: 'Token trend chart' }));
     const point = trend.getByRole('img', {
       name: /Local usage · 110 tokens.*Account activity · 900 tokens/i,
@@ -801,6 +812,14 @@ describe('buildTrendPoints', () => {
         />
       </I18nextProvider>
     );
+    const accountCard = screen.getByRole('group', { name: 'Account tokens (selected period)' });
+    expect(accountCard.textContent).toBe('864');
+    expect(accountCard.closest('article')?.textContent).toContain(
+      'Account total (all time) · 5,000 tokens'
+    );
+    expect(screen.queryByRole('group', { name: 'Local output tokens' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Local sessions' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Local Cost Estimate' })).toBeNull();
     const trend = within(screen.getByRole('group', { name: 'Token trend chart' }));
     expect(trend.getByRole('img', { name: /June 21.*Account activity · 321 tokens/ })).toBeTruthy();
     expect(
