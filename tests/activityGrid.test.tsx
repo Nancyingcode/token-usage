@@ -75,6 +75,33 @@ describe('buildActivityCells', () => {
     expect(cells.find(({ date }) => date === '2026-08-03')?.level).toBe(0);
   });
 
+  it('fills a local zero with positive account activity without changing the source values', () => {
+    const cells = buildActivityCells(
+      [makeDay('2026-12-06', 15), makeDay('2026-12-07', 0), makeDay('2026-12-08', 0)],
+      'week',
+      '2026-12-09',
+      true,
+      [
+        { date: '2026-12-06', tokens: 25 },
+        { date: '2026-12-07', tokens: 60 },
+        { date: '2026-12-08', tokens: 0 },
+      ]
+    );
+
+    expect(cells.find(({ date }) => date === '2026-12-06')).toMatchObject({
+      tokens: 15,
+      localTokens: 15,
+      accountTokens: 25,
+    });
+    expect(cells.find(({ date }) => date === '2026-12-07')).toMatchObject({
+      tokens: 60,
+      localTokens: 0,
+      accountTokens: 60,
+      level: 4,
+    });
+    expect(cells.find(({ date }) => date === '2026-12-08')).toMatchObject({ tokens: 0, level: 0 });
+  });
+
   it('keeps future and outside-period values out of the activity scale', () => {
     const cells = buildActivityCells(
       [

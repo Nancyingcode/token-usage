@@ -716,8 +716,8 @@ const Overview: React.FC<OverviewProps> = ({
   const showActivity = hasLocalUsage || (accountDays?.length ?? 0) > 0;
   const accountTotalValue =
     accountTotal === null ? undefined : formatTokenCount(accountTotal, locale, unit);
-  const localTokenLabel =
-    accountTotal === null ? t('overview.totalTokens') : t('overview.localTokens');
+  const totalTokenLabel = t('overview.totalTokens');
+  const localTokenLabel = t('overview.localTokens');
   const dateRange = overviewDateFilter?.range ?? periodDateRange;
   const filterKey = getOverviewFilterKey(period, dateRange);
   const trend = useMemo(
@@ -812,7 +812,7 @@ const Overview: React.FC<OverviewProps> = ({
                 emphasis="featured"
               />
               <MetricCard
-                label={localTokenLabel}
+                label={accountTotal === null ? totalTokenLabel : localTokenLabel}
                 value={formatTokenCount(summary.totals.totalTokens, locale, unit)}
                 detail={t('overview.fromCache', { percent: cachePercentage })}
                 extraDetail={
@@ -866,7 +866,7 @@ const Overview: React.FC<OverviewProps> = ({
                 <div className="chart-legend">
                   <span>
                     <i aria-hidden="true" />
-                    {t('overview.totalTokens')}
+                    {accountActivity ? localTokenLabel : totalTokenLabel}
                   </span>
                 </div>
               </div>

@@ -706,7 +706,7 @@ describe('buildTrendPoints', () => {
   });
 
   it('shows missing account days and overlapping sources in the week strip and expanded calendar', () => {
-    render(
+    const { container } = render(
       <I18nextProvider i18n={createTestI18n('en')}>
         <Overview
           summary={buildUsageSummary([PRICED_SESSION])}
@@ -727,6 +727,9 @@ describe('buildTrendPoints', () => {
     );
 
     expect(screen.getByText('Account total (all time) · 500 tokens')).toBeTruthy();
+    expect(container.querySelector('.chart-legend')?.textContent).toContain(
+      'Local tokens (selected period)'
+    );
     const strip = within(screen.getByRole('group', { name: 'Selected week' }));
     expect(strip.getByRole('img', { name: /July 18.*Account activity · 55 tokens/ })).toBeTruthy();
     expect(strip.getByRole('img', { name: /July 19.*Account activity · 0 tokens/ })).toBeTruthy();

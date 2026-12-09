@@ -95,8 +95,10 @@ export const buildActivityCells = (
     const inPeriod = timestamp >= periodStartTimestamp && timestamp <= periodEndTimestamp;
     const localTokens = tokensByDate.get(date);
     const accountTokens = inPeriod ? accountTokensByDate.get(date) : undefined;
-    // 资料页可能已经包含本机用量。同一天只选择一个值用于着色。
-    const tokens = isFuture ? 0 : (localTokens ?? accountTokens ?? 0);
+    const hasLocalUsage = localTokens !== undefined && localTokens > 0;
+    // 资料页可能已包含本机用量。本地有用量时优先采用本地值，零用量不遮住账号记录。
+    const displayTokens = hasLocalUsage ? localTokens : (accountTokens ?? 0);
+    const tokens = isFuture ? 0 : displayTokens;
 
     return {
       date,
