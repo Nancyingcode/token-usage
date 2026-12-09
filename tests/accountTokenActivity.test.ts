@@ -43,12 +43,26 @@ describe('Codex account Token activity', () => {
     expect(server.kill).toHaveBeenCalledOnce();
   });
 
-  it('discards an in-flight read when Codex changes accounts', async () => {
+  it('restarts the read after a startup account notification and discards the old response', async () => {
     const server = new MockServer();
     const result = readAccountTokenActivity(server, new AbortController().signal);
     server.send({ id: 1, result: {} });
+    server.send({ method: 'account/updated', params: { authMode: 'chatgpt' } });
+    expect(server.sent.at(-1)).toEqual({ id: 3, method: 'account/usage/read' });
+    server.send({ id: 2, result: { summary: { lifetimeTokens: 120 } } });
+    server.send({ id: 3, result: { summary: { lifetimeTokens: 240 } } });
+    await expect(result).resolves.toEqual({ lifetimeTokens: 240, days: [] });
+    expect(server.kill).toHaveBeenCalledOnce();
+  });
+
+  it('discards both in-flight responses when Codex reports another account change', async () => {
+    const server = new MockServer();
+    const result = readAccountTokenActivity(server, new AbortController().signal);
+    server.send({ id: 1, result: {} });
+    server.send({ method: 'account/updated', params: { authMode: 'chatgpt' } });
     server.send({ method: 'account/updated', params: { authMode: null } });
     server.send({ id: 2, result: { summary: { lifetimeTokens: 120 } } });
+    server.send({ id: 3, result: { summary: { lifetimeTokens: 240 } } });
     await expect(result).resolves.toBeNull();
     expect(server.kill).toHaveBeenCalledOnce();
   });

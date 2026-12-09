@@ -17,6 +17,7 @@ const ISO_DATE_LENGTH = 'YYYY-MM-DD'.length;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const INITIALIZE_ID = 1;
 const ACCOUNT_USAGE_ID = 2;
+const ACCOUNT_USAGE_RETRY_ID = 3;
 const execFileAsync = promisify(execFile);
 
 const isValidDate = (value: unknown): value is string => {
@@ -85,10 +86,20 @@ export const readAccountTokenActivity = (
       child.stdin.write(`${JSON.stringify(message)}\n`);
     };
 
+    const requestUsage = (id: number): void => {
+      awaiting = id;
+      send({ id, method: 'account/usage/read' });
+    };
+
     const handleMessage = (message: unknown): void => {
       if (!isRecord(message)) return;
       if (message.method === 'account/updated') {
-        cancel();
+        // Codex 也会在启动时发布登录状态。用新请求 ID 重读一次，仅接受当前登录的响应。
+        if (awaiting === ACCOUNT_USAGE_ID) {
+          requestUsage(ACCOUNT_USAGE_RETRY_ID);
+        } else if (awaiting === ACCOUNT_USAGE_RETRY_ID) {
+          cancel();
+        }
         return;
       }
       if (message.id !== awaiting) return;
@@ -97,9 +108,8 @@ export const readAccountTokenActivity = (
         return;
       }
       if (awaiting === INITIALIZE_ID) {
-        awaiting = ACCOUNT_USAGE_ID;
         send({ method: 'initialized' });
-        send({ id: ACCOUNT_USAGE_ID, method: 'account/usage/read' });
+        requestUsage(ACCOUNT_USAGE_ID);
         return;
       }
       finish(parseAccountTokenActivity(message.result));
