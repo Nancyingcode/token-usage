@@ -101,6 +101,52 @@ const renderAppContent = (model: AppContentModel): string =>
   );
 
 describe('AppContent', () => {
+  it('renders only the available account metrics when local scanning fails', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const markup = renderWithI18n(
+      <AppContent
+        activeView="overview"
+        period="today"
+        model={{ kind: 'error', message: 'Disk unavailable' }}
+        accountActivity={{ lifetimeTokens: 0, days: [{ date: today, tokens: 37 }] }}
+        onRefresh={vi.fn()}
+        onProjectSelect={vi.fn()}
+        selectedProjectPath={null}
+        onClearProjectFilter={vi.fn()}
+      />
+    );
+    expect(markup).toContain('Account total (all time)');
+    expect(markup).toContain('Account activity · 37 tokens');
+    expect(markup).toContain('Disk unavailable');
+    expect(markup).not.toContain('Token Usage Trend');
+  });
+
+  it('applies the custom overview date range to account data when local usage is empty', () => {
+    const range = { startDate: '2026-07-18', endDate: '2026-07-19' };
+    const markup = renderWithI18n(
+      <AppContent
+        activeView="overview"
+        period="month"
+        model={{ kind: 'date-range-empty', range, result: RESULT, freshness: FRESHNESS }}
+        overviewDateFilter={{ range, today: '2026-07-20' }}
+        accountActivity={{
+          lifetimeTokens: null,
+          days: [
+            { date: '2026-07-18', tokens: 17 },
+            { date: '2026-07-20', tokens: 38 },
+          ],
+        }}
+        onRefresh={vi.fn()}
+        onProjectSelect={vi.fn()}
+        selectedProjectPath={null}
+        onClearProjectFilter={vi.fn()}
+      />
+    );
+    expect(markup).toContain('Account activity · 17 tokens');
+    expect(markup).not.toContain('Account activity · 38 tokens');
+    expect(markup).not.toContain('Account total (all time)');
+  });
+
   it.each(STATE_CASES)('renders the $model.kind model', ({ model, expectedText }) => {
     const markup = renderWithI18n(
       <AppContent

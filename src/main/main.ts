@@ -8,6 +8,7 @@ import {
   autoUpdater as nativeAutoUpdater,
   BrowserWindow,
   dialog,
+  ipcMain,
   Menu,
   nativeTheme,
   Notification,
@@ -16,6 +17,9 @@ import {
 } from 'electron';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ACCOUNT_TOKEN_ACTIVITY_READ_CHANNEL } from '../shared/ipcChannels';
+import { createAccountTokenActivityReader } from './accountTokenActivity';
+import { createOperationHandler } from './ipcOperationHandler';
 import { createAppUpdateService, type AppUpdateService } from './appUpdateService';
 import { createAppUpdateEngine } from './appUpdateEngine';
 import { registerAppUpdateIpc } from './appUpdateIpc';
@@ -298,6 +302,15 @@ const initializeApplication = async (): Promise<void> => {
     selectUsageDataDirectory,
     getWindow: () => mainWindow,
   });
+  const accountActivity = createAccountTokenActivityReader();
+  const registerHandler = createOperationHandler(operationGate);
+  registerHandler(ACCOUNT_TOKEN_ACTIVITY_READ_CHANNEL, (event) => {
+    const contents = mainWindow?.webContents;
+    if (!contents || event.sender !== contents || event.senderFrame !== contents.mainFrame) {
+      return null;
+    }
+    return accountActivity.read();
+  });
   const unregisterCompressedDataIpc = registerCompressedDataIpc({
     operationGate,
     getStatus: compressedUsageService.getStatus,
@@ -306,6 +319,8 @@ const initializeApplication = async (): Promise<void> => {
     getWindow: () => mainWindow,
   });
   unregisterIpc = () => {
+    accountActivity.cancel();
+    ipcMain.removeHandler(ACCOUNT_TOKEN_ACTIVITY_READ_CHANNEL);
     unregisterUsageIpc();
     unregisterCompressedDataIpc();
   };

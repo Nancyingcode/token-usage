@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it, vi } from 'vitest';
 import * as pricingCalculations from '../src/shared/pricing';
@@ -15,7 +15,12 @@ import { TokenDisplayProvider } from '../src/renderer/components/TokenDisplayPro
 import { buildOverviewTrendBuckets } from '../src/renderer/utils/overviewTrend';
 import type { CostEstimate, ModelPricingEntry } from '../src/shared/budgetTypes';
 import { buildUsageSummary } from '../src/shared/usageMath';
-import type { UsageDateRange, UsageDay, UsageSession } from '../src/shared/usageTypes';
+import type {
+  UsageDateRange,
+  UsageDay,
+  UsageSession,
+  UsageSummary,
+} from '../src/shared/usageTypes';
 import { createTestI18n, renderWithI18n } from './helpers/renderWithI18n';
 
 it.each([
@@ -209,7 +214,7 @@ describe('buildTrendPoints', () => {
   it('reuses overview costs until sessions or pricing inputs change', () => {
     const calculate = vi.spyOn(pricingCalculations, 'buildOverviewCostEstimates');
     const i18n = createTestI18n('en');
-    let props: React.ComponentProps<typeof Overview> = {
+    let props: React.ComponentProps<typeof Overview> & { summary: UsageSummary } = {
       summary: buildUsageSummary([PRICED_SESSION]),
       pricing: PRICING,
       period: 'month',
@@ -698,6 +703,43 @@ describe('buildTrendPoints', () => {
 
     view.rerender(overview('2026-07-26T12:00:00.000Z'));
     expect(calendar.scrollLeft).toBe(scrollWidth);
+  });
+
+  it('shows missing account days and overlapping sources in the week strip and expanded calendar', () => {
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <Overview
+          summary={buildUsageSummary([PRICED_SESSION])}
+          pricing={PRICING}
+          period="week"
+          scannedAt="2026-07-20T12:00:00.000Z"
+          accountActivity={{
+            lifetimeTokens: 500,
+            days: [
+              { date: '2026-07-20', tokens: 1000 },
+              { date: '2026-07-19', tokens: 0 },
+              { date: '2026-07-18', tokens: 55 },
+              { date: '2026-07-13', tokens: 777 },
+            ],
+          }}
+        />
+      </I18nextProvider>
+    );
+
+    expect(screen.getByText('Account total (all time) · 500 tokens')).toBeTruthy();
+    const strip = within(screen.getByRole('group', { name: 'Selected week' }));
+    expect(strip.getByRole('img', { name: /July 18.*Account activity · 55 tokens/ })).toBeTruthy();
+    expect(strip.getByRole('img', { name: /July 19.*Account activity · 0 tokens/ })).toBeTruthy();
+    expect(strip.getByRole('img', { name: /July 17.*No records/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show 53 weeks' }));
+    const overlap = screen.getByTestId('activity-day-2026-07-20');
+    expect(overlap.getAttribute('aria-label')).toContain(
+      'Local usage · 110 tokens, Account activity · 1,000 tokens'
+    );
+    fireEvent.focus(overlap);
+    expect(screen.getByRole('tooltip').textContent).toContain('Account activity · 1,000 tokens');
+    expect(screen.queryByTestId('activity-day-2026-07-13')).toBeNull();
   });
 
   it('localizes the activity calendar labels and tooltip in Chinese', () => {

@@ -3,6 +3,7 @@
  * @description 通过 contextBridge 暴露类型化 IPC API，不向 Renderer 提供直接文件系统访问能力。
  */
 import { contextBridge, ipcRenderer } from 'electron';
+import type { AccountTokenActivity } from '../shared/accountTokenActivityTypes';
 import type { AppUpdateApi, AppUpdateSnapshot } from '../shared/appUpdateTypes';
 import {
   APP_UPDATE_GET_CHANNEL,
@@ -21,6 +22,7 @@ import {
   PRICING_UPDATED_CHANNEL,
 } from '../shared/ipcChannels';
 import {
+  ACCOUNT_TOKEN_ACTIVITY_READ_CHANNEL,
   BUDGET_DELETE_POLICY_CHANNEL,
   BUDGET_DELETE_UNKNOWN_MODEL_PRICING_CHANNEL,
   BUDGET_GET_SNAPSHOT_CHANNEL,
@@ -181,6 +183,8 @@ contextBridge.exposeInMainWorld('codexUsage', {
   },
   getInitialUsage: (): Promise<UsageScanResult> => ipcRenderer.invoke(USAGE_GET_INITIAL_CHANNEL),
   startUsageUpdates: (): Promise<void> => ipcRenderer.invoke(USAGE_START_UPDATES_CHANNEL),
+  readAccountTokenActivity: (): Promise<AccountTokenActivity | null> =>
+    ipcRenderer.invoke(ACCOUNT_TOKEN_ACTIVITY_READ_CHANNEL),
   scan: (): Promise<UsageScanResult> => ipcRenderer.invoke(USAGE_SCAN_CHANNEL),
   onUsageUpdated: (listener: (snapshotJson: string) => void): (() => void) =>
     subscribe(USAGE_UPDATED_CHANNEL, listener),

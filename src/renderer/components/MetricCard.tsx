@@ -6,12 +6,20 @@ import AnimatedValue from './AnimatedValue';
 interface MetricCardProps {
   label: string;
   value: string;
-  detail: string;
+  detail?: string;
+  extraDetail?: string;
   icon: LucideIcon;
   emphasis: 'featured' | 'default';
 }
 
-const MetricCard: React.FC<MetricCardProps> = ({ label, value, detail, icon: Icon, emphasis }) => {
+const MetricCard: React.FC<MetricCardProps> = ({
+  label,
+  value,
+  detail,
+  extraDetail,
+  icon: Icon,
+  emphasis,
+}) => {
   const labelId = React.useId();
   return (
     <article className={`metric-card metric-card--${emphasis}`}>
@@ -20,7 +28,8 @@ const MetricCard: React.FC<MetricCardProps> = ({ label, value, detail, icon: Ico
         <div className="metric-readout" role="group" aria-labelledby={labelId}>
           <AnimatedValue value={value} animateOnMount={false} />
         </div>
-        <span>{detail}</span>
+        {detail ? <span>{detail}</span> : null}
+        {extraDetail ? <span>{extraDetail}</span> : null}
       </div>
       <div className="metric-icon">
         <Icon size={ICON_SIZE_SMALL} />

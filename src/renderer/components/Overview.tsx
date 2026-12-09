@@ -14,6 +14,10 @@ import {
   MessageSquareText,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type {
+  AccountTokenActivity,
+  AccountTokenActivityDay,
+} from '../../shared/accountTokenActivityTypes';
 import { parseCalendarDate } from '../../shared/calendarDate';
 import type {
   CostEstimate,
@@ -21,7 +25,7 @@ import type {
   UnknownModelPricing,
 } from '../../shared/budgetTypes';
 import { buildOverviewCostEstimates } from '../../shared/pricing';
-import { getLocalDateKey } from '../../shared/usageMath';
+import { buildUsageSummary, getLocalDateKey } from '../../shared/usageMath';
 import { getCachePercentage } from '../../shared/usageMetrics';
 import type { UsageDateRange, UsageDay, UsagePeriod, UsageSummary } from '../../shared/usageTypes';
 import { resolveRendererLocale } from '../i18n';
@@ -46,11 +50,12 @@ import OverviewMetricGrid from './OverviewMetricGrid';
 import PageHeader from './PageHeader';
 
 interface OverviewProps {
-  summary: UsageSummary;
+  summary?: UsageSummary;
+  accountActivity?: AccountTokenActivity | null;
   pricing: ModelPricingEntry[];
   unknownModelPricing?: UnknownModelPricing;
   period: UsagePeriod;
-  scannedAt: string;
+  scannedAt?: string;
   overviewDateFilter?: OverviewDateFilter;
   periodDateRange?: UsageDateRange;
 }
@@ -65,12 +70,14 @@ interface TrendChartProps {
 
 interface ActivityGridProps {
   days: UsageDay[];
+  accountDays?: readonly AccountTokenActivityDay[];
   period: UsagePeriod | UsageDateRange;
   anchorDate: string;
-  sessionCount: number;
+  sessionCount?: number;
 }
 
 const TREND_HISTORY_DAYS = 24;
+const EMPTY_SUMMARY = buildUsageSummary([]);
 const WEEK_SUMMARY_DAYS = 7;
 const ISO_DATE_LENGTH = 10;
 const CHART_VIEWBOX_WIDTH = 584;
@@ -426,7 +433,13 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
   );
 };
 
-const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, sessionCount }) => {
+const ActivityGrid: React.FC<ActivityGridProps> = ({
+  days,
+  accountDays,
+  period,
+  anchorDate,
+  sessionCount,
+}) => {
   const { unit } = useTokenDisplay();
   const { t, i18n } = useTranslation('analytics');
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
@@ -444,15 +457,40 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
     }),
     [locale]
   );
-  const cells = useMemo(
-    () =>
-      buildActivityCells(days, period, anchorDate, showFullWindow).map((cell) => ({
-        ...cell,
-        formattedDate: cell.inPeriod ? formatActivityDate(cell.date, dateFormatters.day) : '',
-        formattedTokens: cell.inPeriod ? formatNumber(cell.tokens, locale) : '',
-      })),
-    [days, period, anchorDate, showFullWindow, locale, dateFormatters]
-  );
+  const cells = useMemo(() => {
+    const labelLocalSource = (accountDays?.length ?? 0) > 0;
+    return buildActivityCells(days, period, anchorDate, showFullWindow, accountDays).map((cell) => {
+      const formattedDate = cell.inPeriod ? formatActivityDate(cell.date, dateFormatters.day) : '';
+      const formattedTokens = cell.inPeriod ? formatNumber(cell.tokens, locale) : '';
+      const details: string[] = [];
+      if (labelLocalSource && cell.localTokens !== undefined) {
+        details.push(
+          t('overview.activityLocal', { tokens: formatNumber(cell.localTokens, locale) })
+        );
+      }
+      if (cell.accountTokens !== undefined) {
+        details.push(
+          t('overview.activityAccount', { tokens: formatNumber(cell.accountTokens, locale) })
+        );
+      }
+      if (
+        labelLocalSource &&
+        cell.inPeriod &&
+        cell.localTokens === undefined &&
+        cell.accountTokens === undefined
+      ) {
+        details.push(t('overview.activityNoRecord'));
+      }
+      const label =
+        details.length > 0
+          ? t('overview.activityDayDetails', {
+              date: formattedDate,
+              details: details.join(t('overview.activityDetailSeparator')),
+            })
+          : t('overview.activityDay', { date: formattedDate, tokens: formattedTokens });
+      return { ...cell, formattedDate, formattedTokens, label, details };
+    });
+  }, [days, accountDays, period, anchorDate, showFullWindow, locale, dateFormatters, t]);
   const monthLabels = useMemo(
     () =>
       new Map(
@@ -478,7 +516,7 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
   const visibleEndDate = lastCell?.date;
   const showWindowToggle = showFullWindow || weekCount < ACTIVITY_WEEK_COUNT;
   const showingSelectedCalendar = showWindowToggle && !showFullWindow;
-  const activeCell = cells.find(({ date }) => date === activeDate);
+  const activeCell = cells.find(({ date, inPeriod }) => inPeriod && date === activeDate);
   const clippedRange = range ? getClippedActivityRange(range) : undefined;
   useEffect(() => {
     const scroll = scrollRef.current;
@@ -493,9 +531,11 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
       <div className="panel-heading compact">
         <div>
           <h3>{t('overview.activity')}</h3>
-          <p className="visually-hidden">
-            {t('overview.sessionsScanned', { count: sessionCount })}
-          </p>
+          {sessionCount !== undefined ? (
+            <p className="visually-hidden">
+              {t('overview.sessionsScanned', { count: sessionCount })}
+            </p>
+          ) : null}
           {clippedRange ? (
             <p>
               {t('overview.activityVisibleRange', {
@@ -527,23 +567,25 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
         <div className="activity-week-days">
           {weekDays.map((cell) => {
             const summaryTokens = formatTokenCount(cell.tokens, locale, unit);
-            const label = t('overview.activityDay', {
-              date: cell.formattedDate,
-              tokens: cell.formattedTokens,
-            });
+            const showExactTokens =
+              cell.details.length === 0 && summaryTokens !== cell.formattedTokens;
+            const tooltipLabel =
+              cell.details.length > 0
+                ? cell.label
+                : t('overview.activityDay', { date: cell.formattedDate, tokens: summaryTokens });
             return (
               <span
                 className="activity-week-day"
                 key={cell.date}
                 role="img"
                 tabIndex={0}
-                aria-label={label}
+                aria-label={cell.label}
               >
                 <span>{formatNumber(Number(cell.date.split('-')[2]), locale)}</span>
                 <i className={`activity-cell level-${cell.level}`} aria-hidden="true" />
                 <span className="activity-week-tip" aria-hidden="true">
-                  {t('overview.activityDay', { date: cell.formattedDate, tokens: summaryTokens })}
-                  {summaryTokens !== cell.formattedTokens ? (
+                  {tooltipLabel}
+                  {showExactTokens ? (
                     <span>{t('overview.activityTokens', { tokens: cell.formattedTokens })}</span>
                   ) : null}
                 </span>
@@ -598,7 +640,6 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
                 >
                   {cells.map((cell) => {
                     const active = activeDate === cell.date;
-                    const { formattedDate, formattedTokens } = cell;
 
                     return (
                       <span key={cell.date} className="activity-cell-slot">
@@ -609,10 +650,7 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
                             className={`activity-cell level-${cell.level}${active ? ' active' : ''}`}
                             role="img"
                             tabIndex={0}
-                            aria-label={t('overview.activityDay', {
-                              date: formattedDate,
-                              tokens: formattedTokens,
-                            })}
+                            aria-label={cell.label}
                             data-testid={`activity-day-${cell.date}`}
                             onMouseEnter={() => setActiveDate(cell.date)}
                             onMouseLeave={() => setActiveDate(null)}
@@ -638,9 +676,13 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
                     role="tooltip"
                   >
                     <strong>{activeCell.formattedDate}</strong>
-                    <span>
-                      {t('overview.activityTokens', { tokens: activeCell.formattedTokens })}
-                    </span>
+                    {activeCell.details.length > 0 ? (
+                      activeCell.details.map((detail) => <span key={detail}>{detail}</span>)
+                    ) : (
+                      <span>
+                        {t('overview.activityTokens', { tokens: activeCell.formattedTokens })}
+                      </span>
+                    )}
                   </span>
                 ) : null}
               </div>
@@ -653,7 +695,8 @@ const ActivityGrid: React.FC<ActivityGridProps> = ({ days, period, anchorDate, s
 };
 
 const Overview: React.FC<OverviewProps> = ({
-  summary,
+  summary: localSummary,
+  accountActivity,
   pricing,
   unknownModelPricing,
   period,
@@ -665,6 +708,16 @@ const Overview: React.FC<OverviewProps> = ({
   const { t: tCommon } = useTranslation('common');
   const { unit } = useTokenDisplay();
   const locale = resolveRendererLocale(i18n.resolvedLanguage);
+  const formatRange = useMemo(() => createCalendarDateRangeFormatter(locale, 'compact'), [locale]);
+  const hasLocalUsage = localSummary !== undefined;
+  const summary = localSummary ?? EMPTY_SUMMARY;
+  const accountTotal = accountActivity?.lifetimeTokens ?? null;
+  const accountDays = accountActivity?.days;
+  const showActivity = hasLocalUsage || (accountDays?.length ?? 0) > 0;
+  const accountTotalValue =
+    accountTotal === null ? undefined : formatTokenCount(accountTotal, locale, unit);
+  const localTokenLabel =
+    accountTotal === null ? t('overview.totalTokens') : t('overview.localTokens');
   const dateRange = overviewDateFilter?.range ?? periodDateRange;
   const filterKey = getOverviewFilterKey(period, dateRange);
   const trend = useMemo(
@@ -714,9 +767,12 @@ const Overview: React.FC<OverviewProps> = ({
     summary.totals.inputTokens,
     summary.totals.cachedInputTokens
   );
+  const [openedDate] = useState(() => getLocalDateKey(new Date().toISOString()));
   const anchorDate =
-    overviewDateFilter?.today ?? periodDateRange?.endDate ?? scannedAt.slice(0, ISO_DATE_LENGTH);
-  const formatRange = useMemo(() => createCalendarDateRangeFormatter(locale, 'compact'), [locale]);
+    overviewDateFilter?.today ??
+    periodDateRange?.endDate ??
+    scannedAt?.slice(0, ISO_DATE_LENGTH) ??
+    openedDate;
   const rangeLabel = dateRange ? formatRange(dateRange) : tCommon('toolbar.total');
   const daysPerPoint = trend?.daysPerPoint ?? 1;
   const granularity =
@@ -745,67 +801,90 @@ const Overview: React.FC<OverviewProps> = ({
         />
       </div>
       <div className="overview-grid">
-        <div className="overview-summary">
-          <OverviewMetricGrid key={`${filterKey}:${locale}`}>
-            <MetricCard
-              label={t('overview.totalCost')}
-              value={formatUsd(totalCost.pricedCostUsd, locale)}
-              detail={costDetail}
-              icon={Coins}
-              emphasis="featured"
-            />
-            <MetricCard
-              label={t('overview.totalTokens')}
-              value={formatTokenCount(summary.totals.totalTokens, locale, unit)}
-              detail={t('overview.fromCache', { percent: cachePercentage })}
-              icon={LockKeyhole}
-              emphasis="default"
-            />
-            <MetricCard
-              label={t('overview.linesChanged')}
-              value={formatTokenCount(summary.totals.outputTokens, locale, unit)}
-              detail={t('overview.reasoning', {
-                tokens: formatTokenCount(summary.totals.reasoningOutputTokens, locale, unit),
-              })}
-              icon={FileCode2}
-              emphasis="default"
-            />
-            <MetricCard
-              label={t('overview.sessions')}
-              value={formatNumber(summary.sessions.length, locale)}
-              detail={t('overview.projects', {
-                count: summary.byProject.length,
-              })}
-              icon={MessageSquareText}
-              emphasis="default"
-            />
-          </OverviewMetricGrid>
+        {hasLocalUsage ? (
+          <div className="overview-summary">
+            <OverviewMetricGrid key={`${filterKey}:${locale}`}>
+              <MetricCard
+                label={t('overview.totalCost')}
+                value={formatUsd(totalCost.pricedCostUsd, locale)}
+                detail={costDetail}
+                icon={Coins}
+                emphasis="featured"
+              />
+              <MetricCard
+                label={localTokenLabel}
+                value={formatTokenCount(summary.totals.totalTokens, locale, unit)}
+                detail={t('overview.fromCache', { percent: cachePercentage })}
+                extraDetail={
+                  accountTotalValue !== undefined
+                    ? t('overview.accountTotalDetail', { tokens: accountTotalValue })
+                    : undefined
+                }
+                icon={LockKeyhole}
+                emphasis="default"
+              />
+              <MetricCard
+                label={t('overview.linesChanged')}
+                value={formatTokenCount(summary.totals.outputTokens, locale, unit)}
+                detail={t('overview.reasoning', {
+                  tokens: formatTokenCount(summary.totals.reasoningOutputTokens, locale, unit),
+                })}
+                icon={FileCode2}
+                emphasis="default"
+              />
+              <MetricCard
+                label={t('overview.sessions')}
+                value={formatNumber(summary.sessions.length, locale)}
+                detail={t('overview.projects', {
+                  count: summary.byProject.length,
+                })}
+                icon={MessageSquareText}
+                emphasis="default"
+              />
+            </OverviewMetricGrid>
 
-          <PricingQualityNotice quality={totalCost} layout="banner" />
-        </div>
-        <article className="panel chart-panel">
-          <div className="panel-heading compact">
-            <h3>{t('overview.tokenUsageTrend')}</h3>
-            <div className="overview-trend-meta">
-              <p>{granularity}</p>
-              <div className="chart-legend">
-                <span>
-                  <i aria-hidden="true" />
-                  {t('overview.totalTokens')}
-                </span>
+            <PricingQualityNotice quality={totalCost} layout="banner" />
+          </div>
+        ) : accountTotalValue !== undefined ? (
+          <div className="overview-summary">
+            <OverviewMetricGrid key={locale}>
+              <MetricCard
+                label={t('overview.accountTotal')}
+                value={accountTotalValue}
+                icon={LockKeyhole}
+                emphasis="default"
+              />
+            </OverviewMetricGrid>
+          </div>
+        ) : null}
+        {hasLocalUsage ? (
+          <article className="panel chart-panel">
+            <div className="panel-heading compact">
+              <h3>{t('overview.tokenUsageTrend')}</h3>
+              <div className="overview-trend-meta">
+                <p>{granularity}</p>
+                <div className="chart-legend">
+                  <span>
+                    <i aria-hidden="true" />
+                    {t('overview.totalTokens')}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-          <TrendChart days={days} dailyCosts={dailyCosts} filterKey={filterKey} />
-        </article>
+            <TrendChart days={days} dailyCosts={dailyCosts} filterKey={filterKey} />
+          </article>
+        ) : null}
 
-        <ActivityGrid
-          key={`activity:${filterKey}`}
-          days={summary.byDay}
-          period={dateRange ?? period}
-          anchorDate={anchorDate}
-          sessionCount={summary.sessions.length}
-        />
+        {showActivity ? (
+          <ActivityGrid
+            key={`activity:${filterKey}`}
+            days={summary.byDay}
+            accountDays={accountDays}
+            period={dateRange ?? period}
+            anchorDate={anchorDate}
+            sessionCount={localSummary?.sessions.length}
+          />
+        ) : null}
       </div>
     </section>
   );

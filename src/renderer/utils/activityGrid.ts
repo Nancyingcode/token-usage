@@ -2,6 +2,7 @@
  * @file Overview activity calendar model
  * @description Builds complete natural weeks with selected-period, future-day, and intensity metadata.
  */
+import type { AccountTokenActivityDay } from '../../shared/accountTokenActivityTypes';
 import { formatCalendarDateKey, MILLISECONDS_PER_DAY } from '../../shared/calendarDate';
 import type { UsageDateRange, UsageDay, UsagePeriod } from '../../shared/usageTypes';
 
@@ -27,6 +28,8 @@ const PERIOD_DAY_COUNTS: Record<UsagePeriod, number> = {
 export interface ActivityCell {
   date: string;
   tokens: number;
+  localTokens?: number;
+  accountTokens?: number;
   level: ActivityLevel;
   inPeriod: boolean;
   isFuture: boolean;
@@ -66,7 +69,8 @@ export const buildActivityCells = (
   days: readonly UsageDay[],
   period: UsagePeriod | UsageDateRange,
   referenceDate: string,
-  showFullWindow = false
+  showFullWindow = false,
+  accountDays: readonly AccountTokenActivityDay[] = []
 ): ActivityCell[] => {
   const todayTimestamp = parseUtcDate(referenceDate);
   const anchorTimestamp =
@@ -83,16 +87,22 @@ export const buildActivityCells = (
   const lastWeekStart = getActivityWeekStart(anchorTimestamp);
   const dayCount = (lastWeekStart - firstTimestamp) / MILLISECONDS_PER_DAY + DAYS_PER_WEEK;
   const tokensByDate = new Map(days.map((day) => [day.date, day.totalTokens]));
+  const accountTokensByDate = new Map(accountDays.map(({ date, tokens }) => [date, tokens]));
   const cells = Array.from({ length: dayCount }, (_, index) => {
     const timestamp = firstTimestamp + index * MILLISECONDS_PER_DAY;
     const date = formatCalendarDateKey(new Date(timestamp));
     const isFuture = timestamp > todayTimestamp;
-    const tokens = isFuture ? 0 : (tokensByDate.get(date) ?? 0);
     const inPeriod = timestamp >= periodStartTimestamp && timestamp <= periodEndTimestamp;
+    const localTokens = tokensByDate.get(date);
+    const accountTokens = inPeriod ? accountTokensByDate.get(date) : undefined;
+    // 资料页可能已经包含本机用量。同一天只选择一个值用于着色。
+    const tokens = isFuture ? 0 : (localTokens ?? accountTokens ?? 0);
 
     return {
       date,
       tokens,
+      localTokens: inPeriod ? localTokens : undefined,
+      accountTokens,
       inPeriod,
       isFuture,
       weekIndex: Math.floor(index / DAYS_PER_WEEK),

@@ -22,6 +22,7 @@ import type { BudgetTab } from './components/BudgetsView';
 import Sidebar, { type ViewKey } from './components/Sidebar';
 import TitleBar from './components/TitleBar';
 import { TokenDisplayProvider } from './components/TokenDisplayProvider';
+import { useAccountTokenActivity } from './hooks/useAccountTokenActivity';
 import { useBudgetSnapshot } from './hooks/useBudgetSnapshot';
 import { useCompressedData } from './hooks/useCompressedData';
 import { useCostOptimizationSnapshot } from './hooks/useCostOptimizationSnapshot';
@@ -158,6 +159,11 @@ const AppShell: React.FC = () => {
   const themeState = useTheme();
   const isOverview = activeView === 'overview';
   const activeOverviewRange = isOverview ? overviewDateRange : undefined;
+  const {
+    activity: accountActivity,
+    refresh: refreshAccountActivity,
+    clear: clearAccountActivity,
+  } = useAccountTokenActivity(isOverview);
   const costOptimizationEnabled = needsCostOptimization(activeView);
   const costOptimizationState = useCostOptimizationSnapshot(period, costOptimizationEnabled);
   const setCostOptimizationProjectPath = costOptimizationState.setProjectPath;
@@ -168,6 +174,10 @@ const AppShell: React.FC = () => {
   );
 
   const refresh = useCallback(async (): Promise<void> => {
+    if (isOverview) {
+      clearAccountActivity();
+      void refreshAccountActivity();
+    }
     setLoading(true);
     setError(null);
     try {
@@ -176,7 +186,7 @@ const AppShell: React.FC = () => {
       setError(scanError instanceof Error ? scanError.message : String(scanError));
     }
     setLoading(false);
-  }, []);
+  }, [isOverview, clearAccountActivity, refreshAccountActivity]);
   const clearFocusedPolicy = useCallback(() => setFocusedPolicyId(null), []);
   const applyDataPathUpdate = useCallback((update: UsageDataPathUpdateResult): void => {
     setDataPathSettings(update.settings);
@@ -374,6 +384,7 @@ const AppShell: React.FC = () => {
             activeView={activeView}
             period={period}
             model={contentModel}
+            accountActivity={accountActivity}
             onRefresh={refresh}
             budgetModel={budgetModel}
             budgetActions={budgetState.actions}
@@ -384,6 +395,7 @@ const AppShell: React.FC = () => {
             onProjectSelect={handleProjectSelect}
             selectedProjectPath={selectedProjectPath}
             periodDateRange={periodDateRange}
+            overviewDateFilter={overviewDateFilter}
             onClearProjectFilter={clearProjectFilter}
             costOptimizationModel={costOptimizationModel}
             costProjectOptions={costProjectOptions}
