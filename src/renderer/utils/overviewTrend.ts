@@ -7,8 +7,10 @@ import {
   MILLISECONDS_PER_DAY,
   parseCalendarDate,
 } from '../../shared/calendarDate';
-import { addTokenUsage, emptyTokenUsage } from '../../shared/usageMath';
-import type { UsageDateRange, UsageDay } from '../../shared/usageTypes';
+import type { AccountTokenActivityDay } from '../../shared/accountTokenActivityTypes';
+import { addTokenUsage, emptyTokenUsage, getInitialUsageDateRange } from '../../shared/usageMath';
+import type { UsageDateRange, UsageDay, UsagePeriod } from '../../shared/usageTypes';
+import { shouldUseAccountTokens } from './overviewTokenSource';
 
 const MAX_TREND_POINTS = 31;
 const MAX_TREND_TICK_INTERVALS = 3;
@@ -28,7 +30,12 @@ export const buildTrendTokenTicks = (maxTokens: number): number[] => {
   return Array.from({ length: intervals + 1 }, (_, index) => index * step);
 };
 
-interface TrendBucket extends UsageDay {
+export interface OverviewTrendDay extends UsageDay {
+  endDate?: string;
+  accountFallbackTokens?: number;
+}
+
+interface TrendBucket extends OverviewTrendDay {
   endDate: string;
 }
 
@@ -85,3 +92,51 @@ export const buildOverviewTrendBuckets = (
 
   return { buckets, daysPerPoint, bucketStartByDay };
 };
+
+export const getAccountTrendRange = (
+  period: UsagePeriod,
+  localDays: readonly UsageDay[],
+  accountDays: readonly AccountTokenActivityDay[],
+  anchorDate: string
+): UsageDateRange | undefined => {
+  if (accountDays.length === 0 || !parseCalendarDate(anchorDate)) return undefined;
+  if (period !== 'total') {
+    return getInitialUsageDateRange(period, [], new Date(`${anchorDate}T12:00:00`));
+  }
+
+  const dates = [...localDays, ...accountDays]
+    .map(({ date }) => date)
+    .filter((date) => date <= anchorDate && parseCalendarDate(date))
+    .sort();
+  const startDate = dates[0];
+  const endDate = dates.at(-1);
+  return startDate && endDate ? { startDate, endDate } : undefined;
+};
+
+export const addAccountTrendFallback = (
+  buckets: TrendBucket[],
+  localDays: readonly UsageDay[],
+  accountDays: readonly AccountTokenActivityDay[]
+): TrendBucket[] => {
+  if (accountDays.length === 0) return buckets;
+
+  const localTokensByDate = new Map(localDays.map(({ date, totalTokens }) => [date, totalTokens]));
+  const fallbackByBucket = new Map<string, number>();
+  // 必须先按天决定数据来源再按区间相加，避免本地其他日期的用量遮住同组内的账号记录。
+  for (const { date, tokens } of accountDays) {
+    if (!shouldUseAccountTokens(localTokensByDate.get(date), tokens)) continue;
+    const bucket = buckets.find(({ date: start, endDate }) => start <= date && date <= endDate);
+    if (!bucket) continue;
+    fallbackByBucket.set(bucket.date, (fallbackByBucket.get(bucket.date) ?? 0) + tokens);
+  }
+
+  return buckets.map((bucket) => {
+    const accountFallbackTokens = fallbackByBucket.get(bucket.date);
+    return accountFallbackTokens === undefined ? bucket : { ...bucket, accountFallbackTokens };
+  });
+};
+
+export const getTrendTokenTotal = ({
+  totalTokens,
+  accountFallbackTokens,
+}: OverviewTrendDay): number => totalTokens + (accountFallbackTokens ?? 0);

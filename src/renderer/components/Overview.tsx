@@ -44,7 +44,14 @@ import {
   formatTokenCount,
   formatUsd,
 } from '../utils/formatters';
-import { buildOverviewTrendBuckets, buildTrendTokenTicks } from '../utils/overviewTrend';
+import {
+  addAccountTrendFallback,
+  buildOverviewTrendBuckets,
+  buildTrendTokenTicks,
+  getAccountTrendRange,
+  getTrendTokenTotal,
+  type OverviewTrendDay,
+} from '../utils/overviewTrend';
 import MetricCard from './MetricCard';
 import OverviewMetricGrid from './OverviewMetricGrid';
 import PageHeader from './PageHeader';
@@ -60,12 +67,11 @@ interface OverviewProps {
   periodDateRange?: UsageDateRange;
 }
 
-type TrendDay = UsageDay & { endDate?: string };
-
 interface TrendChartProps {
-  days: TrendDay[];
+  days: OverviewTrendDay[];
   dailyCosts: Map<string, CostEstimate>;
   filterKey: string;
+  showTokenSources: boolean;
 }
 
 interface ActivityGridProps {
@@ -78,6 +84,7 @@ interface ActivityGridProps {
 
 const TREND_HISTORY_DAYS = 24;
 const EMPTY_SUMMARY = buildUsageSummary([]);
+const EMPTY_ACCOUNT_DAYS: readonly AccountTokenActivityDay[] = [];
 const WEEK_SUMMARY_DAYS = 7;
 const ISO_DATE_LENGTH = 10;
 const CHART_VIEWBOX_WIDTH = 584;
@@ -105,7 +112,7 @@ export type TooltipPlacement = 'left' | 'center' | 'right';
 export interface TrendPoint {
   x: number;
   y: number;
-  day: TrendDay;
+  day: OverviewTrendDay;
   cost: number;
   pricingIncomplete: boolean;
   assumedPricing: boolean;
@@ -120,7 +127,7 @@ const getTrendY = (tokens: number, max: number): number =>
   CHART_BASELINE - (tokens / max) * CHART_VERTICAL_RANGE;
 
 export const buildTrendPoints = (
-  days: TrendDay[],
+  days: OverviewTrendDay[],
   max: number,
   dailyCosts: Map<string, CostEstimate>
 ): TrendPoint[] => {
@@ -129,7 +136,7 @@ export const buildTrendPoints = (
       days.length <= 1
         ? CHART_LEFT
         : CHART_LEFT + (index / (days.length - 1)) * (CHART_RIGHT - CHART_LEFT);
-    const y = getTrendY(day.totalTokens, max);
+    const y = getTrendY(getTrendTokenTotal(day), max);
     const costEstimate = dailyCosts.get(day.date);
 
     return {
@@ -193,7 +200,12 @@ const shouldShowAssumedPricing = (
   isDateRange: boolean
 ): boolean => assumedPricing && (isDateRange || !pricingIncomplete);
 
-const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) => {
+const TrendChart: React.FC<TrendChartProps> = ({
+  days,
+  dailyCosts,
+  filterKey,
+  showTokenSources,
+}) => {
   const { unit } = useTokenDisplay();
   const { t: tBudgets } = useTranslation('budgets');
   const { t, i18n } = useTranslation('analytics');
@@ -206,24 +218,36 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
   const rangeMotionClass = rangeMotion.shouldAnimate ? 'trend-range-enter' : undefined;
   const isDateRange = days[0]?.endDate !== undefined;
   const { peakTokens, ticks, points } = useMemo(() => {
-    const peakTokens = Math.max(0, ...days.map(({ totalTokens }) => totalTokens));
+    const peakTokens = Math.max(0, ...days.map(getTrendTokenTotal));
     const tickValues = buildTrendTokenTicks(peakTokens);
     const scaleMax = tickValues[tickValues.length - 1];
     const ticks = tickValues.map((value) => ({ value, y: getTrendY(value, scaleMax) }));
     const formatRange = isDateRange ? createCalendarDateRangeFormatter(locale) : undefined;
     const points = buildTrendPoints(days, scaleMax, dailyCosts).map((point) => {
-      const { date, endDate } = point.day;
+      const { date, endDate, accountFallbackTokens, sessionCount, totalTokens } = point.day;
       const dateLabel = formatRange && endDate ? formatRange({ startDate: date, endDate }) : date;
-      return { ...point, dateLabel };
+      const hasLocalBreakdown =
+        !showTokenSources ||
+        (sessionCount > 0 && (totalTokens > 0 || accountFallbackTokens === undefined));
+      const sources: string[] = [];
+      if (showTokenSources && hasLocalBreakdown) {
+        sources.push(t('overview.activityLocal', { tokens: formatNumber(totalTokens, locale) }));
+      }
+      if (accountFallbackTokens !== undefined) {
+        sources.push(
+          t('overview.activityAccount', { tokens: formatNumber(accountFallbackTokens, locale) })
+        );
+      }
+      return { ...point, dateLabel, hasLocalBreakdown, sources };
     });
     return { peakTokens, ticks, points };
-  }, [dailyCosts, days, isDateRange, locale]);
+  }, [dailyCosts, days, isDateRange, locale, showTokenSources, t]);
   const activePoint = points.find(({ day }) => day.date === activeDate);
   if (activeDate !== null && !activePoint) {
     setActiveDate(null);
   }
   const peakPoint =
-    peakTokens > 0 ? points.find(({ day }) => day.totalTokens === peakTokens) : null;
+    peakTokens > 0 ? points.find(({ day }) => getTrendTokenTotal(day) === peakTokens) : null;
   const alignPeakRight = peakPoint && peakPoint.x > CHART_VIEWBOX_WIDTH / 2;
   const tickLabels = ticks.map(({ value, y }) => ({
     value,
@@ -237,6 +261,13 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
         isDateRange
       )
     : false;
+  const showActiveTotal = !showTokenSources || (activePoint?.sources.length ?? 0) > 1;
+  const showActiveBreakdown = showActiveTotal || activePoint?.hasLocalBreakdown;
+  const costLabel = showTokenSources
+    ? t('overview.trendLocalEstimatedCost')
+    : t('overview.estimatedCost');
+  const getBreakdownLabel = (field: string): string =>
+    showTokenSources ? t('overview.trendLocalField', { field }) : field;
   const path = points
     .map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`)
     .join(' ');
@@ -329,17 +360,39 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
               point.pricingIncomplete ? t('overview.pricingState') : '',
               showAssumed ? t('overview.assumedPricingState') : '',
             ].join('');
-            const ariaLabel = t('overview.trendPoint', {
-              date: point.dateLabel,
-              tokens: formatNumber(point.day.totalTokens, locale),
-              cost: formatUsd(point.cost, locale),
-              pricingState: [
-                pricingState,
-                point.conditionalPricing ? tBudgets('pricing.qualityTitle') : '',
-              ]
-                .filter(Boolean)
-                .join(' · '),
-            });
+            const cost = formatUsd(point.cost, locale);
+            const pricingDetails = [
+              pricingState,
+              point.conditionalPricing ? tBudgets('pricing.qualityTitle') : '',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            const sourceDetails = [...point.sources];
+            if (sourceDetails.length > 1) {
+              sourceDetails.unshift(
+                t('overview.trendDisplayedTotal', {
+                  tokens: formatNumber(getTrendTokenTotal(point.day), locale),
+                })
+              );
+            }
+            if (showTokenSources && point.hasLocalBreakdown) {
+              sourceDetails.push(
+                t('overview.trendLocalCostDetails', { cost, pricingState: pricingDetails })
+              );
+            }
+            const ariaLabel = showTokenSources
+              ? t('overview.activityDayDetails', {
+                  date: point.dateLabel,
+                  details:
+                    sourceDetails.join(t('overview.activityDetailSeparator')) ||
+                    t('overview.activityNoRecord'),
+                })
+              : t('overview.trendPoint', {
+                  date: point.dateLabel,
+                  tokens: formatNumber(point.day.totalTokens, locale),
+                  cost,
+                  pricingState: pricingDetails,
+                });
 
             return (
               <circle
@@ -395,10 +448,15 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
             aria-hidden="true"
           >
             <strong>{activePoint.dateLabel}</strong>
-            <div className="trend-tooltip-cost">
-              <span>{t('overview.estimatedCost')}</span>
-              <b>{formatUsd(activePoint.cost, locale)}</b>
-            </div>
+            {activePoint.sources.map((source) => (
+              <div key={source}>{source}</div>
+            ))}
+            {activePoint.hasLocalBreakdown ? (
+              <div className="trend-tooltip-cost">
+                <span>{costLabel}</span>
+                <b>{formatUsd(activePoint.cost, locale)}</b>
+              </div>
+            ) : null}
             {activePoint.pricingIncomplete ? (
               <span className="pricing-incomplete-label">{t('overview.pricingIncomplete')}</span>
             ) : null}
@@ -408,24 +466,34 @@ const TrendChart: React.FC<TrendChartProps> = ({ days, dailyCosts, filterKey }) 
             {activePoint.conditionalPricing ? (
               <span>{tBudgets('pricing.qualityTitle')}</span>
             ) : null}
-            <dl>
-              <div>
-                <dt>{t('overview.total')}</dt>
-                <dd>{formatNumber(activePoint.day.totalTokens, locale)}</dd>
-              </div>
-              <div className="input">
-                <dt>{t('overview.input')}</dt>
-                <dd>{formatNumber(activePoint.day.inputTokens, locale)}</dd>
-              </div>
-              <div className="output">
-                <dt>{t('overview.output')}</dt>
-                <dd>{formatNumber(activePoint.day.outputTokens, locale)}</dd>
-              </div>
-              <div className="cached">
-                <dt>{t('overview.cached')}</dt>
-                <dd>{formatNumber(activePoint.day.cachedInputTokens, locale)}</dd>
-              </div>
-            </dl>
+            {showActiveBreakdown ? (
+              <dl>
+                {showActiveTotal ? (
+                  <div>
+                    <dt>{t('overview.total')}</dt>
+                    <dd>{formatNumber(getTrendTokenTotal(activePoint.day), locale)}</dd>
+                  </div>
+                ) : null}
+                {activePoint.hasLocalBreakdown ? (
+                  <>
+                    <div className="input">
+                      <dt>{getBreakdownLabel(t('overview.input'))}</dt>
+                      <dd>{formatNumber(activePoint.day.inputTokens, locale)}</dd>
+                    </div>
+                    <div className="output">
+                      <dt>{getBreakdownLabel(t('overview.output'))}</dt>
+                      <dd>{formatNumber(activePoint.day.outputTokens, locale)}</dd>
+                    </div>
+                    <div className="cached">
+                      <dt>{getBreakdownLabel(t('overview.cached'))}</dt>
+                      <dd>{formatNumber(activePoint.day.cachedInputTokens, locale)}</dd>
+                    </div>
+                  </>
+                ) : null}
+              </dl>
+            ) : activePoint.sources.length === 0 ? (
+              <span>{t('overview.activityNoRecord')}</span>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -712,21 +780,45 @@ const Overview: React.FC<OverviewProps> = ({
   const hasLocalUsage = localSummary !== undefined;
   const summary = localSummary ?? EMPTY_SUMMARY;
   const accountTotal = accountActivity?.lifetimeTokens ?? null;
-  const accountDays = accountActivity?.days;
-  const showActivity = hasLocalUsage || (accountDays?.length ?? 0) > 0;
+  const accountDays = accountActivity?.days ?? EMPTY_ACCOUNT_DAYS;
+  const showActivity = hasLocalUsage || accountDays.length > 0;
   const accountTotalValue =
     accountTotal === null ? undefined : formatTokenCount(accountTotal, locale, unit);
   const totalTokenLabel = t('overview.totalTokens');
   const localTokenLabel = t('overview.localTokens');
   const dateRange = overviewDateFilter?.range ?? periodDateRange;
-  const filterKey = getOverviewFilterKey(period, dateRange);
-  const trend = useMemo(
-    () => (dateRange ? buildOverviewTrendBuckets(summary.byDay, dateRange) : null),
-    [dateRange, summary.byDay]
+  const [openedDate] = useState(() => getLocalDateKey(new Date().toISOString()));
+  const anchorDate =
+    overviewDateFilter?.today ??
+    periodDateRange?.endDate ??
+    scannedAt?.slice(0, ISO_DATE_LENGTH) ??
+    openedDate;
+  const trendRange = useMemo(
+    () => dateRange ?? getAccountTrendRange(period, summary.byDay, accountDays, anchorDate),
+    [dateRange, period, summary.byDay, accountDays, anchorDate]
   );
-  const days = trend?.buckets ?? summary.byDay.slice(-TREND_HISTORY_DAYS);
+  const filterKey = getOverviewFilterKey(period, dateRange);
+  const trendFilterKey = getOverviewFilterKey(period, trendRange);
+  const trend = useMemo(
+    () => (trendRange ? buildOverviewTrendBuckets(summary.byDay, trendRange) : null),
+    [trendRange, summary.byDay]
+  );
+  const days = useMemo<OverviewTrendDay[]>(
+    () =>
+      trend
+        ? addAccountTrendFallback(trend.buckets, summary.byDay, accountDays)
+        : summary.byDay.slice(-TREND_HISTORY_DAYS),
+    [trend, summary.byDay, accountDays]
+  );
+  const hasAccountTrend = days.some((day) => day.accountFallbackTokens !== undefined);
+  const showTrend = hasLocalUsage || hasAccountTrend;
+  const trendLegend = hasAccountTrend
+    ? t(hasLocalUsage ? 'overview.trendLocalAccountTokens' : 'overview.trendAccountTokens')
+    : accountActivity
+      ? localTokenLabel
+      : totalTokenLabel;
   const { totalCost, dailyCosts } = useMemo(() => {
-    if (!trend || !overviewDateFilter) {
+    if (!trend || (!overviewDateFilter && trend.daysPerPoint === 1)) {
       return buildOverviewCostEstimates(summary.sessions, pricing, unknownModelPricing);
     }
 
@@ -767,12 +859,6 @@ const Overview: React.FC<OverviewProps> = ({
     summary.totals.inputTokens,
     summary.totals.cachedInputTokens
   );
-  const [openedDate] = useState(() => getLocalDateKey(new Date().toISOString()));
-  const anchorDate =
-    overviewDateFilter?.today ??
-    periodDateRange?.endDate ??
-    scannedAt?.slice(0, ISO_DATE_LENGTH) ??
-    openedDate;
   const rangeLabel = dateRange ? formatRange(dateRange) : tCommon('toolbar.total');
   const daysPerPoint = trend?.daysPerPoint ?? 1;
   const granularity =
@@ -857,7 +943,7 @@ const Overview: React.FC<OverviewProps> = ({
             </OverviewMetricGrid>
           </div>
         ) : null}
-        {hasLocalUsage ? (
+        {showTrend ? (
           <article className="panel chart-panel">
             <div className="panel-heading compact">
               <h3>{t('overview.tokenUsageTrend')}</h3>
@@ -866,12 +952,17 @@ const Overview: React.FC<OverviewProps> = ({
                 <div className="chart-legend">
                   <span>
                     <i aria-hidden="true" />
-                    {accountActivity ? localTokenLabel : totalTokenLabel}
+                    {trendLegend}
                   </span>
                 </div>
               </div>
             </div>
-            <TrendChart days={days} dailyCosts={dailyCosts} filterKey={filterKey} />
+            <TrendChart
+              days={days}
+              dailyCosts={dailyCosts}
+              filterKey={trendFilterKey}
+              showTokenSources={hasAccountTrend}
+            />
           </article>
         ) : null}
 

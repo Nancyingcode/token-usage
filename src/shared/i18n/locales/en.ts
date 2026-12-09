@@ -306,6 +306,12 @@ export const en = {
       sessionsScanned: '{{count}} sessions scanned locally',
       tokenTrendChart: 'Token trend chart',
       trendPoint: '{{date}}, {{tokens}} total tokens, estimated cost {{cost}}{{pricingState}}',
+      trendLocalAccountTokens: 'Local tokens with account activity',
+      trendAccountTokens: 'Account activity',
+      trendLocalEstimatedCost: 'Local estimated cost',
+      trendLocalCostDetails: 'Local estimated cost {{cost}}{{pricingState}}',
+      trendLocalField: 'Local {{field}}',
+      trendDisplayedTotal: '{{tokens}} total tokens',
       pricingState: ', pricing incomplete',
       assumedPricingState: ', fallback pricing applied',
       weekday: {

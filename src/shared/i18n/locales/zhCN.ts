@@ -301,6 +301,12 @@ export const zhCN = {
       sessionsScanned: '已在本地扫描 {{count}} 个会话',
       tokenTrendChart: 'Token 趋势图',
       trendPoint: '{{date}}，总计 {{tokens}} Token，估算费用 {{cost}}{{pricingState}}',
+      trendLocalAccountTokens: '本地 Token（含账号补充）',
+      trendAccountTokens: '账号活动',
+      trendLocalEstimatedCost: '本地估算费用',
+      trendLocalCostDetails: '本地估算费用 {{cost}}{{pricingState}}',
+      trendLocalField: '本地{{field}}',
+      trendDisplayedTotal: '总计 {{tokens}} Token',
       pricingState: '，计价不完整',
       assumedPricingState: '，已使用兜底价格',
       weekday: {

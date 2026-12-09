@@ -5,6 +5,7 @@
 import type { AccountTokenActivityDay } from '../../shared/accountTokenActivityTypes';
 import { formatCalendarDateKey, MILLISECONDS_PER_DAY } from '../../shared/calendarDate';
 import type { UsageDateRange, UsageDay, UsagePeriod } from '../../shared/usageTypes';
+import { shouldUseAccountTokens } from './overviewTokenSource';
 
 export const ACTIVITY_WEEK_COUNT = 53;
 const DAYS_PER_WEEK = 7;
@@ -95,9 +96,10 @@ export const buildActivityCells = (
     const inPeriod = timestamp >= periodStartTimestamp && timestamp <= periodEndTimestamp;
     const localTokens = tokensByDate.get(date);
     const accountTokens = inPeriod ? accountTokensByDate.get(date) : undefined;
-    const hasLocalUsage = localTokens !== undefined && localTokens > 0;
     // 资料页可能已包含本机用量。本地有用量时优先采用本地值，零用量不遮住账号记录。
-    const displayTokens = hasLocalUsage ? localTokens : (accountTokens ?? 0);
+    const displayTokens = shouldUseAccountTokens(localTokens, accountTokens)
+      ? accountTokens
+      : (localTokens ?? 0);
     const tokens = isFuture ? 0 : displayTokens;
 
     return {

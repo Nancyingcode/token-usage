@@ -706,10 +706,11 @@ describe('buildTrendPoints', () => {
   });
 
   it('shows missing account days and overlapping sources in the week strip and expanded calendar', () => {
+    const summary = buildUsageSummary([PRICED_SESSION]);
     const { container } = render(
       <I18nextProvider i18n={createTestI18n('en')}>
         <Overview
-          summary={buildUsageSummary([PRICED_SESSION])}
+          summary={{ ...summary, byDay: [makeDay('2026-07-18', 0), ...summary.byDay] }}
           pricing={PRICING}
           period="week"
           scannedAt="2026-07-20T12:00:00.000Z"
@@ -728,8 +729,16 @@ describe('buildTrendPoints', () => {
 
     expect(screen.getByText('Account total (all time) · 500 tokens')).toBeTruthy();
     expect(container.querySelector('.chart-legend')?.textContent).toContain(
-      'Local tokens (selected period)'
+      'Local tokens with account activity'
     );
+    const trend = within(screen.getByRole('group', { name: 'Token trend chart' }));
+    const accountPoint = trend.getByRole('img', { name: /July 18.*Account activity · 55 tokens/ });
+    expect(trend.getByRole('img', { name: /July 19.*Account activity · 0 tokens/ })).toBeTruthy();
+    expect(accountPoint.getAttribute('aria-label')).not.toContain('estimated cost');
+    fireEvent.focus(accountPoint);
+    expect(container.querySelector('.trend-tooltip')?.textContent).toContain('55 tokens');
+    expect(container.querySelector('.trend-tooltip')?.textContent).not.toContain('Estimated cost');
+    expect(trend.queryByRole('img', { name: /777 tokens/ })).toBeNull();
     const strip = within(screen.getByRole('group', { name: 'Selected week' }));
     expect(strip.getByRole('img', { name: /July 18.*Account activity · 55 tokens/ })).toBeTruthy();
     expect(strip.getByRole('img', { name: /July 19.*Account activity · 0 tokens/ })).toBeTruthy();
@@ -743,6 +752,61 @@ describe('buildTrendPoints', () => {
     fireEvent.focus(overlap);
     expect(screen.getByRole('tooltip').textContent).toContain('Account activity · 1,000 tokens');
     expect(screen.queryByTestId('activity-day-2026-07-13')).toBeNull();
+  });
+
+  it('groups local and account fallback days without combining two counts for the same date', () => {
+    const range = { startDate: '2026-07-19', endDate: '2026-09-17' };
+    const { container } = render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <Overview
+          summary={buildUsageSummary([PRICED_SESSION])}
+          pricing={PRICING}
+          period="total"
+          overviewDateFilter={{ range, today: range.endDate }}
+          accountActivity={{
+            lifetimeTokens: null,
+            days: [
+              { date: '2026-07-19', tokens: 900 },
+              { date: '2026-07-20', tokens: 1_000 },
+            ],
+          }}
+        />
+      </I18nextProvider>
+    );
+
+    const trend = within(screen.getByRole('group', { name: 'Token trend chart' }));
+    const point = trend.getByRole('img', {
+      name: /Local usage · 110 tokens.*Account activity · 900 tokens/i,
+    });
+    expect(point.getAttribute('aria-label')).toContain('1,010 total tokens');
+    expect(point.getAttribute('aria-label')).toContain('Local estimated cost $0.0003');
+    expect(container.querySelector('.trend-peak-label')?.textContent).toBe('1,010');
+    expect(trend.getAllByRole('img', { name: /No records/i })).not.toHaveLength(0);
+  });
+
+  it('covers all available history when only the account has daily records', () => {
+    render(
+      <I18nextProvider i18n={createTestI18n('en')}>
+        <Overview
+          pricing={[]}
+          period="total"
+          scannedAt="2026-12-09T12:00:00.000Z"
+          accountActivity={{
+            lifetimeTokens: 5_000,
+            days: [
+              { date: '2026-06-21', tokens: 321 },
+              { date: '2026-12-08', tokens: 543 },
+            ],
+          }}
+        />
+      </I18nextProvider>
+    );
+    const trend = within(screen.getByRole('group', { name: 'Token trend chart' }));
+    expect(trend.getByRole('img', { name: /June 21.*Account activity · 321 tokens/ })).toBeTruthy();
+    expect(
+      trend.getByRole('img', { name: /December 8.*Account activity · 543 tokens/ })
+    ).toBeTruthy();
+    expect(trend.queryByRole('img', { name: /estimated cost/i })).toBeNull();
   });
 
   it('localizes the activity calendar labels and tooltip in Chinese', () => {

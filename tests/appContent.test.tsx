@@ -10,6 +10,7 @@ import SettingsView from '../src/renderer/components/SettingsView';
 import type { BudgetActions } from '../src/renderer/hooks/useBudgetSnapshot';
 import type { AppContentModel } from '../src/renderer/utils/appContentModel';
 import type { BudgetSnapshot } from '../src/shared/budgetTypes';
+import { formatLocalDateKey } from '../src/shared/calendarDate';
 import { buildUsageSummary } from '../src/shared/usageMath';
 import type { UsageScanResult, UsageSession } from '../src/shared/usageTypes';
 import { makeDiagnosisSummary } from './helpers/sessionDiagnosisFixtures';
@@ -102,7 +103,7 @@ const renderAppContent = (model: AppContentModel): string =>
 
 describe('AppContent', () => {
   it('renders only the available account metrics when local scanning fails', () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = formatLocalDateKey(new Date());
     const markup = renderWithI18n(
       <AppContent
         activeView="overview"
@@ -118,7 +119,8 @@ describe('AppContent', () => {
     expect(markup).toContain('Account total (all time)');
     expect(markup).toContain('Account activity · 37 tokens');
     expect(markup).toContain('Disk unavailable');
-    expect(markup).not.toContain('Token Usage Trend');
+    expect(markup).toContain('Token Usage Trend');
+    expect(markup).not.toContain('Estimated cost');
   });
 
   it('applies the custom overview date range to account data when local usage is empty', () => {
