@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": "2026-12-10T18:32:54.581Z",
-  "publishedAt": "2026-12-10T18:32:54.581Z",
+  "version": "2026-12-11T19:49:53.273Z",
+  "publishedAt": "2026-12-11T19:49:53.273Z",
   "currency": "USD",
   "unit": "per-million-tokens",
   "models": [
@@ -366,6 +366,15 @@
       "outputUsdPerMillion": 10,
       "effectiveAt": "2026-11-18T11:55:10.994Z",
       "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
+    },
+    {
+      "modelId": "gpt-6.3-astra",
+      "aliases": [],
+      "inputUsdPerMillion": 8,
+      "cachedInputUsdPerMillion": 0.4,
+      "outputUsdPerMillion": 40,
+      "effectiveAt": "2026-12-11T19:49:53.273Z",
+      "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.3-astra"
     }
   ]
 }
